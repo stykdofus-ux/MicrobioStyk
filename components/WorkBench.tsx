@@ -1,20 +1,26 @@
-import React, { useState } from 'react';
-import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam } from '../types';
+import React, { useState, useMemo } from 'react';
+import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam, SensitivityStatus, MycoplasmaAntibiogram } from '../types';
 import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIONS, FLORA_TYPE_OPTIONS, DEFAULT_VAGINAL_EXAM, DEFAULT_ECBU_EXAM, EXPECTED_BACTERIA } from '../constants';
-import { analyzeBacteriologyCase } from '../services/geminiService';
+import { analyzeBacteriologyCase, AVAILABLE_MODELS } from '../services/geminiService';
+import { evaluateVaginalFlora, MYCOPLASMA_ANTIBIOTICS, DEFAULT_MYCOPLASMA_ANTIBIOGRAM } from '../utils/vaginalFlora';
+import IclearMycoplasmaKit from './IclearMycoplasmaKit';
 import TestTube from './TestTube';
 import InterpretationGuide from './InterpretationGuide';
-import { Plus, Trash2, Microscope, Wand2, ArrowRight, Loader2, Activity, CheckCircle2, Wind, Beaker, Droplets, Info, X, BookOpen, Pill } from 'lucide-react';
+import AnalysisMarkdownView from './AnalysisMarkdownView';
+import { Plus, Trash2, Microscope, Wand2, ArrowRight, Loader2, Activity, CheckCircle2, Wind, Beaker, Droplets, Info, X, BookOpen, Pill, Cpu, Zap, Sparkles, AlertTriangle, RefreshCw, ShieldCheck, RotateCcw } from 'lucide-react';
 
 interface WorkBenchProps {
   sample: Sample;
   onUpdateSample: (updated: Sample) => void;
+  onPatchSample?: (sampleId: string, patch: Partial<Sample>) => void;
 }
 
-const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
+const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSample }) => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState<'plates' | 'guide' | 'biochem' | 'id'>('plates');
   const [showTypeInfo, setShowTypeInfo] = useState(false);
+  const [selectedModel, setSelectedModel] = useState<string>('gemini-3.8-flash');
+  const [showMycoAtbAnyway, setShowMycoAtbAnyway] = useState(false);
 
   // Local state for forms
   const [newPlateMedia, setNewPlateMedia] = useState(MEDIA_TYPES[0]);
@@ -32,9 +38,17 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
 
   const updateSampleType = (newType: SampleType) => {
      let updated = { ...sample, type: newType };
-     // Initialize specific exam data if missing
+     // Initialize specific exam data if missing (deep-clone nested objects)
      if (newType === SampleType.VAGINAL && !updated.vaginalExam) {
-       updated.vaginalExam = { ...DEFAULT_VAGINAL_EXAM };
+       updated.vaginalExam = {
+         ...DEFAULT_VAGINAL_EXAM,
+         mycoplasma: {
+           performed: DEFAULT_VAGINAL_EXAM.mycoplasma.performed,
+           mHominis: { ...DEFAULT_VAGINAL_EXAM.mycoplasma.mHominis },
+           uUrealyticum: { ...DEFAULT_VAGINAL_EXAM.mycoplasma.uUrealyticum },
+           antibiogram: { ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM },
+         },
+       };
      }
      if (newType === SampleType.ECBU && !updated.ecbuExam) {
        updated.ecbuExam = { ...DEFAULT_ECBU_EXAM };
@@ -42,16 +56,52 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
      onUpdateSample(updated);
   };
 
+  const FLORA_FIELDS: ReadonlyArray<keyof VaginalExam> = [
+    'doderlein',
+    'gardnerella',
+    'cocciPos',
+    'cocciNeg',
+    'gncIntracellular',
+    'bgn',
+    'bgp',
+  ];
+
   const updateVaginalExam = (field: keyof VaginalExam, value: any) => {
     if (!sample.vaginalExam) return;
+    const nextExam: VaginalExam = {
+      ...sample.vaginalExam,
+      [field]: value,
+    };
+    if (field === 'floraType') {
+      nextExam.floraAuto = false;
+    } else if (FLORA_FIELDS.includes(field) && sample.vaginalExam.floraAuto !== false) {
+      const analysis = evaluateVaginalFlora(nextExam);
+      nextExam.floraType = analysis.floraType;
+      nextExam.floraAuto = true;
+    }
+    onUpdateSample({
+      ...sample,
+      vaginalExam: nextExam,
+    });
+  };
+
+  const resetFloraToAuto = () => {
+    if (!sample.vaginalExam) return;
+    const analysis = evaluateVaginalFlora(sample.vaginalExam);
     onUpdateSample({
       ...sample,
       vaginalExam: {
         ...sample.vaginalExam,
-        [field]: value
-      }
+        floraType: analysis.floraType,
+        floraAuto: true,
+      },
     });
   };
+
+  const floraAnalysis = useMemo(() => {
+    if (sample.type !== SampleType.VAGINAL || !sample.vaginalExam) return null;
+    return evaluateVaginalFlora(sample.vaginalExam);
+  }, [sample.type, sample.vaginalExam]);
 
   const updateECBUExam = (field: keyof ECBUExam, value: string) => {
     if (!sample.ecbuExam) return;
@@ -78,6 +128,65 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
           }
         }
       }
+    });
+  };
+
+  const updateMycoplasmaAntibiogram = (key: keyof MycoplasmaAntibiogram, value: SensitivityStatus) => {
+    if (!sample.vaginalExam) return;
+    const currentAtb: MycoplasmaAntibiogram = {
+      ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM,
+      ...(sample.vaginalExam.mycoplasma.antibiogram || {}),
+    };
+    onUpdateSample({
+      ...sample,
+      vaginalExam: {
+        ...sample.vaginalExam,
+        mycoplasma: {
+          ...sample.vaginalExam.mycoplasma,
+          antibiogram: {
+            ...currentAtb,
+            [key]: value,
+          },
+        },
+      },
+    });
+  };
+
+  const resetMycoplasmaAntibiogram = () => {
+    if (!sample.vaginalExam) return;
+    onUpdateSample({
+      ...sample,
+      vaginalExam: {
+        ...sample.vaginalExam,
+        mycoplasma: {
+          ...sample.vaginalExam.mycoplasma,
+          antibiogram: { ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM },
+        },
+      },
+    });
+  };
+
+  const applyMHominisNaturalResistance = () => {
+    if (!sample.vaginalExam) return;
+    const currentAtb: MycoplasmaAntibiogram = {
+      ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM,
+      ...(sample.vaginalExam.mycoplasma.antibiogram || {}),
+    };
+    onUpdateSample({
+      ...sample,
+      vaginalExam: {
+        ...sample.vaginalExam,
+        mycoplasma: {
+          ...sample.vaginalExam.mycoplasma,
+          antibiogram: {
+            ...currentAtb,
+            erythromycine: 'R',
+            roxithromycine: 'R',
+            azithromycine: 'R',
+            clarithromycine: 'R',
+          },
+        },
+      },
     });
   };
 
@@ -153,11 +262,28 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
   };
 
   const handleAIAnalysis = async () => {
+    const targetSampleId = sample.id;
+    const sampleSnapshot = sample;
+    const querySnapshot = sample.aiQuery;
+    setActiveTab('id'); // Switch immediately to show progress
     setIsAnalyzing(true);
-    const advice = await analyzeBacteriologyCase(sample, sample.aiQuery);
-    onUpdateSample({ ...sample, aiAnalysis: advice });
-    setIsAnalyzing(false);
-    setActiveTab('id'); // Switch to results tab
+    try {
+      const result = await analyzeBacteriologyCase(sampleSnapshot, querySnapshot, selectedModel);
+      const patch: Partial<Sample> = {
+        aiAnalysis: result.analysis,
+        aiModelUsed: result.modelUsed,
+        aiFallbackUsed: result.fallbackUsed,
+      };
+      if (onPatchSample) {
+        onPatchSample(targetSampleId, patch);
+      } else {
+        onUpdateSample({ ...sampleSnapshot, ...patch });
+      }
+    } catch (err) {
+      console.error('Erreur analyse IA:', err);
+    } finally {
+      setIsAnalyzing(false);
+    }
   };
 
   const handleVitekSetup = () => {
@@ -427,30 +553,86 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
 
                 {/* Gram / Flora Section */}
                 <div className="mb-6">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-pink-600 mb-3 border-b border-pink-200 pb-1">Gram - Score & Flore</h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                    <div className="flex flex-col gap-1">
-                      <label className="text-xs font-bold text-slate-800">Type de Flore</label>
-                      <select 
-                         value={sample.vaginalExam.floraType}
-                         onChange={(e) => updateVaginalExam('floraType', e.target.value)}
-                         className="p-1.5 rounded border border-slate-300 text-sm focus:ring-1 focus:ring-pink-500 outline-none"
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-pink-200 pb-1">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-pink-600">Gram - Score & Flore</h4>
+                    {sample.vaginalExam.floraAuto !== false ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                        <Sparkles className="w-3 h-3" /> Sélection auto active
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={resetFloraToAuto}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 transition-colors cursor-pointer"
+                        title="Recalculer automatiquement la flore à partir du Gram"
+                      >
+                        <RotateCcw className="w-3 h-3" /> Manuel — Recalculer (Auto)
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-4 items-stretch">
+                    <div className="lg:col-span-4 flex flex-col gap-1 justify-center">
+                      <label className="text-xs font-bold text-slate-800 flex items-center justify-between">
+                        <span>Type de Flore</span>
+                        {sample.vaginalExam.floraAuto === false && floraAnalysis && sample.vaginalExam.floraType !== floraAnalysis.floraType && (
+                          <button
+                            type="button"
+                            onClick={resetFloraToAuto}
+                            className="text-[10px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                          >
+                            Suggestion : {floraAnalysis.floraType}
+                          </button>
+                        )}
+                      </label>
+                      <select
+                        value={sample.vaginalExam.floraType}
+                        onChange={(e) => updateVaginalExam('floraType', e.target.value)}
+                        className="p-2 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-pink-500 outline-none"
                       >
                         {FLORA_TYPE_OPTIONS.map(opt => <option key={opt} value={opt}>{opt}</option>)}
                       </select>
+                      <span className="text-[10px] text-slate-500">
+                        Modifier le menu passe en mode manuel.
+                      </span>
                     </div>
+
+                    {floraAnalysis && (
+                      <div className={`lg:col-span-8 p-3 rounded-xl border ${floraAnalysis.badgeClass} flex flex-col gap-1.5`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-xs font-bold flex items-center gap-1.5">
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            {floraAnalysis.floraType} — {floraAnalysis.label}
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white/70 border border-current/20">
+                            Nugent estimé : {floraAnalysis.nugentEstimate}/8 ({floraAnalysis.nugentCategory})
+                          </span>
+                        </div>
+                        <p className="text-[11px] leading-snug opacity-90">{floraAnalysis.reason}</p>
+                        {floraAnalysis.alerts.length > 0 && (
+                          <div className="mt-1 space-y-1">
+                            {floraAnalysis.alerts.map((alert, idx) => (
+                              <div key={idx} className="flex items-start gap-1.5 text-[11px] font-semibold bg-white/80 text-red-700 border border-red-200 rounded-lg px-2 py-1">
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-red-600" />
+                                <span>{alert}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                  
+
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 bg-white p-3 rounded-lg border border-pink-100">
                     {renderQuantitySelect('Lactobacillus (Doderlein)', 'doderlein')}
                     {renderQuantitySelect('G. vaginalis / Clue Cells / Mobiluncus', 'gardnerella', true)}
                     {renderQuantitySelect('Autres: Cocci +', 'cocciPos')}
-                    
+
                     <div className="col-span-1">
                        {renderQuantitySelect('Autres: Cocci -', 'cocciNeg')}
                        <div className="mt-2 flex items-center gap-2">
-                         <input 
-                           type="checkbox" 
+                         <input
+                           type="checkbox"
                            id="gncIntra"
                            checked={sample.vaginalExam.gncIntracellular}
                            onChange={(e) => updateVaginalExam('gncIntracellular', e.target.checked)}
@@ -478,64 +660,104 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
                         </div>
                      </label>
                   </div>
-                  
-                  {sample.vaginalExam.mycoplasma.performed && (
-                    <div className="bg-white p-3 rounded-lg border border-pink-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-                      {/* M. Hominis */}
-                      <div className="flex flex-col gap-2 p-2 rounded bg-slate-50">
-                        <span className="text-sm font-bold text-slate-700">Mycoplasma hominis</span>
-                        <div className="flex items-center gap-3">
-                          <select 
-                            value={sample.vaginalExam.mycoplasma.mHominis.result}
-                            onChange={(e) => updateMycoplasma('mHominis', 'result', e.target.value)}
-                            className="p-1 rounded border border-slate-300 text-xs w-24"
-                          >
-                            <option value="Negative">Négatif</option>
-                            <option value="Positive">Positif</option>
-                          </select>
-                          
-                          {sample.vaginalExam.mycoplasma.mHominis.result === 'Positive' && (
-                            <label className="flex items-center gap-1 cursor-pointer bg-red-50 px-2 py-1 rounded border border-red-100">
-                              <input 
-                                type="checkbox"
-                                checked={sample.vaginalExam.mycoplasma.mHominis.titerHigh}
-                                onChange={(e) => updateMycoplasma('mHominis', 'titerHigh', e.target.checked)}
-                                className="text-red-600 rounded w-3 h-3" 
-                              />
-                              <span className="text-xs font-bold text-red-700">{'>'} 10⁴ CFU</span>
-                            </label>
-                          )}
-                        </div>
-                      </div>
 
-                      {/* U. Urealyticum */}
-                      <div className="flex flex-col gap-2 p-2 rounded bg-slate-50">
-                        <span className="text-sm font-bold text-slate-700">Ureaplasma urealyticum</span>
-                        <div className="flex items-center gap-3">
-                           <select 
-                            value={sample.vaginalExam.mycoplasma.uUrealyticum.result}
-                            onChange={(e) => updateMycoplasma('uUrealyticum', 'result', e.target.value)}
-                            className="p-1 rounded border border-slate-300 text-xs w-24"
-                          >
-                            <option value="Negative">Négatif</option>
-                            <option value="Positive">Positif</option>
-                          </select>
-                          
-                          {sample.vaginalExam.mycoplasma.uUrealyticum.result === 'Positive' && (
-                             <label className="flex items-center gap-1 cursor-pointer bg-red-50 px-2 py-1 rounded border border-red-100">
-                              <input 
-                                type="checkbox"
-                                checked={sample.vaginalExam.mycoplasma.uUrealyticum.titerHigh}
-                                onChange={(e) => updateMycoplasma('uUrealyticum', 'titerHigh', e.target.checked)}
-                                className="text-red-600 rounded w-3 h-3" 
-                              />
-                              <span className="text-xs font-bold text-red-700">{'>'} 10⁴ CFU</span>
-                            </label>
-                          )}
+                  {sample.vaginalExam.mycoplasma.performed && (() => {
+                    const myco = sample.vaginalExam.mycoplasma;
+                    const mHominisPos = myco.mHominis.result === 'Positive';
+                    const uUrealyticumPos = myco.uUrealyticum.result === 'Positive';
+                    const hasPositiveMyco = mHominisPos || uUrealyticumPos;
+                    const currentAtb: MycoplasmaAntibiogram = {
+                      ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM,
+                      ...(myco.antibiogram || {}),
+                    };
+                    const testedCount = MYCOPLASMA_ANTIBIOTICS.filter(a => currentAtb[a.key] !== 'NT').length;
+
+                    return (
+                      <div className="space-y-4">
+                        <div className="bg-white p-3 rounded-lg border border-pink-100 grid grid-cols-1 md:grid-cols-2 gap-4">
+                          {/* M. Hominis */}
+                          <div className="flex flex-col gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-sm font-bold text-slate-700 italic">Mycoplasma hominis</span>
+                            <div className="flex items-center gap-3 flex-wrap">
+                              <select
+                                value={myco.mHominis.result}
+                                onChange={(e) => updateMycoplasma('mHominis', 'result', e.target.value)}
+                                className="p-1.5 rounded border border-slate-300 bg-white text-xs w-28"
+                              >
+                                <option value="Negative">Négatif</option>
+                                <option value="Positive">Positif</option>
+                              </select>
+
+                              {mHominisPos && (
+                                <label className="flex items-center gap-1.5 cursor-pointer bg-red-50 px-2 py-1 rounded border border-red-100">
+                                  <input
+                                    type="checkbox"
+                                    checked={myco.mHominis.titerHigh}
+                                    onChange={(e) => updateMycoplasma('mHominis', 'titerHigh', e.target.checked)}
+                                    className="text-red-600 rounded w-3.5 h-3.5"
+                                  />
+                                  <span className="text-xs font-bold text-red-700">≥ 10⁴ CFU/mL</span>
+                                </label>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* U. Urealyticum */}
+                          <div className="flex flex-col gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                            <span className="text-sm font-bold text-slate-700 italic">Ureaplasma urealyticum</span>
+                            <div className="flex items-center gap-3 flex-wrap">
+                               <select
+                                value={myco.uUrealyticum.result}
+                                onChange={(e) => updateMycoplasma('uUrealyticum', 'result', e.target.value)}
+                                className="p-1.5 rounded border border-slate-300 bg-white text-xs w-28"
+                              >
+                                <option value="Negative">Négatif</option>
+                                <option value="Positive">Positif</option>
+                              </select>
+
+                              {uUrealyticumPos && (
+                                 <label className="flex items-center gap-1.5 cursor-pointer bg-red-50 px-2 py-1 rounded border border-red-100">
+                                  <input
+                                    type="checkbox"
+                                    checked={myco.uUrealyticum.titerHigh}
+                                    onChange={(e) => updateMycoplasma('uUrealyticum', 'titerHigh', e.target.checked)}
+                                    className="text-red-600 rounded w-3.5 h-3.5"
+                                  />
+                                  <span className="text-xs font-bold text-red-700">≥ 10⁴ CFU/mL</span>
+                                </label>
+                              )}
+                            </div>
+                          </div>
                         </div>
+
+                        {/* ICLEAR Mycoplasma ID/AST Test Kit Antibiogramme */}
+                        {(hasPositiveMyco || showMycoAtbAnyway || testedCount > 0) ? (
+                          <IclearMycoplasmaKit
+                            mHominisPos={mHominisPos}
+                            mHominisHigh={myco.mHominis.titerHigh}
+                            uUrealyticumPos={uUrealyticumPos}
+                            uUrealyticumHigh={myco.uUrealyticum.titerHigh}
+                            antibiogram={currentAtb}
+                            onToggleGerm={updateMycoplasma}
+                            onUpdateAtb={updateMycoplasmaAntibiogram}
+                            onApplyMHominisRN={applyMHominisNaturalResistance}
+                            onReset={resetMycoplasmaAntibiogram}
+                          />
+                        ) : (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setShowMycoAtbAnyway(true)}
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-pink-700 bg-white border border-pink-200 px-3 py-1.5 rounded-lg hover:bg-pink-50 transition-colors cursor-pointer"
+                            >
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              Ouvrir la galerie ICLEAR (antibiogramme)
+                            </button>
+                          </div>
+                        )}
                       </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
               </div>
@@ -785,22 +1007,37 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
               </div>
             </div>
 
-             <div className="flex justify-between">
+             <div className="flex justify-between items-center">
               <button 
                 onClick={() => setActiveTab('plates')}
                 className="text-slate-500 hover:text-slate-800 text-sm font-medium"
               >
                 Retour
               </button>
+              <div className="flex items-center gap-3">
+                <div className="hidden sm:flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg p-1 text-xs">
+                  <Cpu className="w-3.5 h-3.5 text-indigo-600 ml-1" />
+                  <select
+                    value={selectedModel}
+                    onChange={(e) => setSelectedModel(e.target.value)}
+                    className="bg-transparent text-xs text-slate-700 outline-none cursor-pointer pr-1"
+                    title="Choisir le modèle d'IA (bascule automatique en cas de charge)"
+                  >
+                    {AVAILABLE_MODELS.map(m => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
                 <button 
                   onClick={() => {
                     setActiveTab('id');
                     handleAIAnalysis();
                   }}
-                  className="flex items-center gap-2 bg-teal-600 text-white px-6 py-2 rounded-lg hover:bg-teal-700 shadow-md transition-all"
+                  className="flex items-center gap-2 bg-teal-600 text-white px-6 py-2 rounded-lg hover:bg-teal-700 shadow-md transition-all text-sm font-medium"
                 >
                    <Wand2 className="w-4 h-4" /> Analyser & Identifier
                 </button>
+              </div>
             </div>
           </div>
         )}
@@ -809,24 +1046,59 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
         {activeTab === 'id' && (
           <div className="max-w-4xl mx-auto space-y-6">
             
-            {/* AI Custom Query Input */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm">
-               <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
-                 Données supplémentaires ou questions spécifiques
-               </label>
-               <textarea 
-                className="w-full h-20 p-3 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all placeholder:text-slate-300"
-                placeholder="ex: 'Patient porteur d'une prothèse cardiaque', 'Est-ce une Listeria ?', 'Pourquoi la catalase est négative ?'"
-                value={sample.aiQuery || ''}
-                onChange={(e) => onUpdateSample({ ...sample, aiQuery: e.target.value })}
-               />
-               <div className="mt-2 flex justify-end">
+            {/* AI Custom Query Input & Model Switcher */}
+            <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+                 <div className="flex items-center gap-2">
+                   <Cpu className="w-4 h-4 text-indigo-600" />
+                   <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                     Modèle Gemini actif :
+                   </span>
+                 </div>
+                 <div className="flex items-center gap-1.5 flex-wrap">
+                   {AVAILABLE_MODELS.map((m) => (
+                     <button
+                       key={m.id}
+                       type="button"
+                       onClick={() => setSelectedModel(m.id)}
+                       className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 border cursor-pointer ${
+                         selectedModel === m.id
+                           ? 'bg-indigo-600 text-white border-indigo-700 shadow-xs ring-2 ring-indigo-200'
+                           : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100 hover:text-slate-800'
+                       }`}
+                       title={m.desc}
+                     >
+                       {m.id === 'gemini-3.8-flash' && <Sparkles className="w-3 h-3 text-amber-300" />}
+                       {m.id === 'gemini-3.1-flash-lite' && <Zap className="w-3 h-3 text-emerald-300" />}
+                       {m.id === 'gemini-flash-latest' && <RefreshCw className="w-3 h-3 text-blue-300" />}
+                       <span>{m.label}</span>
+                     </button>
+                   ))}
+                 </div>
+               </div>
+
+               <div>
+                 <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                   Données supplémentaires ou questions spécifiques (optionnel)
+                 </label>
+                 <textarea 
+                  className="w-full h-20 p-3 text-sm border border-slate-200 rounded-lg focus:ring-2 focus:ring-teal-500 focus:border-transparent outline-none transition-all placeholder:text-slate-300"
+                  placeholder="ex: 'Patient porteur d'une prothèse cardiaque', 'Est-ce une Listeria ?', 'Pourquoi la catalase est négative ?'"
+                  value={sample.aiQuery || ''}
+                  onChange={(e) => onUpdateSample({ ...sample, aiQuery: e.target.value })}
+                 />
+               </div>
+
+               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                 <span className="text-[11px] text-slate-400 italic">
+                   Bascule automatique de secours active si le modèle sélectionné est saturé.
+                 </span>
                  <button 
                   onClick={handleAIAnalysis}
                   disabled={isAnalyzing}
-                  className="flex items-center gap-2 bg-teal-600 text-white px-4 py-1.5 rounded-full text-xs font-bold hover:bg-teal-700 disabled:opacity-50 transition-all shadow-sm"
+                  className="flex items-center justify-center gap-2 bg-teal-600 text-white px-4 py-1.5 rounded-full text-xs font-bold hover:bg-teal-700 disabled:opacity-50 transition-all shadow-sm"
                  >
-                   {isAnalyzing ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                   {isAnalyzing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
                    {sample.aiAnalysis ? "Mettre à jour l'analyse" : 'Analyser maintenant'}
                  </button>
                </div>
@@ -834,15 +1106,49 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample }) => {
 
             {/* AI Result Card */}
             <div className="bg-white rounded-xl border border-indigo-100 shadow-lg overflow-hidden">
-               <div className="bg-gradient-to-r from-indigo-50 to-white p-4 border-b border-indigo-100 flex justify-between items-center">
+               <div className="bg-gradient-to-r from-indigo-50 to-white p-4 border-b border-indigo-100 flex flex-wrap justify-between items-center gap-2">
                  <h3 className="font-bold text-indigo-900 flex items-center gap-2">
                    <Wand2 className="w-5 h-5 text-indigo-600" />
                    Interprétation de l'IA (Bactériologiste)
                  </h3>
-                 <span className="text-xs text-indigo-400">Powered by Gemini 2.5 Flash</span>
+                 <div className="flex items-center gap-2">
+                   {sample.aiModelUsed ? (
+                     <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-100 text-indigo-800 border border-indigo-200">
+                       <Cpu className="w-3 h-3 text-indigo-600" />
+                       {AVAILABLE_MODELS.find(m => m.id === sample.aiModelUsed)?.label || sample.aiModelUsed}
+                     </span>
+                   ) : (
+                     <span className="text-xs text-indigo-400">
+                       {AVAILABLE_MODELS.find(m => m.id === selectedModel)?.label || 'Gemini 3.8 Flash'}
+                     </span>
+                   )}
+                 </div>
                </div>
-               <div className="p-6 text-slate-700 leading-relaxed text-sm whitespace-pre-wrap">
-                 {sample.aiAnalysis ? sample.aiAnalysis : (
+
+               {/* Auto Failover Banner if model was busy */}
+               {sample.aiFallbackUsed && (
+                 <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-900 flex items-center gap-2">
+                   <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                   <span>
+                     <strong>Bascule de secours :</strong> Le modèle initialement demandé était occupé ou saturé. L'analyse a été complétée avec succès grâce à <strong>{AVAILABLE_MODELS.find(m => m.id === sample.aiModelUsed)?.label || sample.aiModelUsed}</strong>.
+                   </span>
+                 </div>
+               )}
+
+               <div className="p-6 text-slate-700">
+                 {isAnalyzing ? (
+                   <div className="text-center py-10 space-y-3">
+                     <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mx-auto" />
+                     <p className="text-sm font-medium text-slate-700">
+                       Analyse microbiologique en cours...
+                     </p>
+                     <p className="text-xs text-slate-400">
+                       Bascule automatique vers un modèle rapide si le modèle choisi tarde à répondre.
+                     </p>
+                   </div>
+                 ) : sample.aiAnalysis ? (
+                   <AnalysisMarkdownView content={sample.aiAnalysis} />
+                 ) : (
                    <div className="text-center py-8 text-slate-400">
                      Aucune analyse générée. Cliquez sur "Analyser" pour obtenir un avis expert.
                    </div>

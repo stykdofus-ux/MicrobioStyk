@@ -1,0 +1,593 @@
+import express from 'express';
+import type { Request, Response } from 'express';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import fs from 'fs';
+import { GoogleGenAI, Type } from '@google/genai';
+
+interface Plate {
+  media: string;
+  growth: string;
+  morphology: string;
+  smell?: string;
+}
+
+interface TestItem {
+  type: string;
+  result: string;
+  gas?: boolean;
+  h2s?: boolean;
+  motility?: boolean;
+}
+
+interface SampleData {
+  type: string;
+  gramStatus: string;
+  underAntibiotics?: boolean;
+  plates?: Plate[];
+  tests?: TestItem[];
+  vaginalExam?: any;
+  ecbuExam?: any;
+}
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const app = express();
+const port = Number(process.env.PORT) || 3000;
+
+app.use(express.json({ limit: '10mb' }));
+
+// Shared Gemini client on server with mandatory User-Agent header
+const getGeminiClient = () => {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.API_KEY || '';
+  if (!apiKey) {
+    throw new Error('API key not configured on server. Please check the Settings > Secrets panel.');
+  }
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
+};
+
+function formatSamplePrompt(sample: SampleData, query?: string) {
+  const plateText = (sample.plates || []).map(p =>
+    `- On ${p.media}: ${p.growth} growth. ${p.morphology}. Smell: ${p.smell || 'Not recorded'}`
+  ).join('\n') || 'No plate observations.';
+
+  const testText = (sample.tests || []).length > 0
+    ? sample.tests.map(t => {
+        let extra = '';
+        if (t.type && (t.type.includes('Kligler') || t.type.toLowerCase().includes('kligler'))) {
+          if (t.gas) extra += ' Gas(+)';
+          if (t.h2s) extra += ' H2S(+)';
+        }
+        if (t.type && (t.type.includes('Mannitol') || t.type.toLowerCase().includes('mannitol'))) {
+          if (t.motility) extra += ' Motility(+)';
+        }
+        return `- ${t.type}: ${t.result}${extra}`;
+      }).join('\n')
+    : 'No biochemical tests performed yet.';
+
+  let vaginalText = '';
+  const isVaginal = sample.type === 'Prélèvement Vaginal' || (sample.type && sample.type.toLowerCase().includes('vaginal'));
+  if (isVaginal && sample.vaginalExam) {
+    const v = sample.vaginalExam;
+    let mycoplasmaText = 'Not Performed';
+    if (v.mycoplasma?.performed) {
+      let atbText = 'Non renseigné';
+      if (v.mycoplasma.antibiogram) {
+        const labels: Record<string, string> = {
+          tetracycline: 'Tétracycline (TET)',
+          levofloxacine: 'Lévofloxacine (LEV)',
+          erythromycine: 'Érythromycine (ERY)',
+          josamycine: 'Josamycine (JOS)',
+          doxycycline: 'Doxycycline (DOX)',
+          ciprofloxacine: 'Ciprofloxacine (CIP)',
+          ofloxacine: 'Ofloxacine (OFL)',
+          minocycline: 'Minocycline (MIN)',
+          roxithromycine: 'Roxithromycine (ROX)',
+          azithromycine: 'Azithromycine (AZI)',
+          clarithromycine: 'Clarithromycine (CLA)',
+          sparfloxacine: 'Sparfloxacine (SPA)',
+        };
+        const entries = Object.entries(v.mycoplasma.antibiogram)
+          .filter(([k, val]) => Boolean(labels[k]) && val && val !== 'NT')
+          .map(([k, val]) => `${labels[k]}: ${val}`);
+        if (entries.length > 0) {
+          atbText = entries.join(', ');
+        }
+      }
+      mycoplasmaText = `
+        - M. hominis: ${v.mycoplasma.mHominis?.result || 'Neg'} (${v.mycoplasma.mHominis?.titerHigh ? '≥10^4 CFU/mL (pathogène)' : '<10^4 CFU/mL'})
+        - U. urealyticum: ${v.mycoplasma.uUrealyticum?.result || 'Neg'} (${v.mycoplasma.uUrealyticum?.titerHigh ? '≥10^4 CFU/mL (pathogène)' : '<10^4 CFU/mL'})
+        - Antibiogramme KIT ICLEAR Mycoplasma ID/AST: ${atbText}
+      `;
+    }
+
+    vaginalText = `
+    VAGINAL EXAM DATA:
+    - Direct (Fresh):
+      - Epithelial Cells: ${v.epithelialCells}
+      - Leukocytes: ${v.leukocytes}
+      - RBCs: ${v.redBloodCells}
+      - Yeasts: ${v.yeasts}
+      - Trichomonas: ${v.trichomonas}
+    - Gram Stain / Flora:
+      - Flora Type: ${v.floraType} (Nugent implication)
+      - Doderlein (Lactobacillus): ${v.doderlein}
+      - Gardnerella/Clue Cells: ${v.gardnerella}
+      - Cocci +: ${v.cocciPos}
+      - Cocci -: ${v.cocciNeg}
+      - Intracellular GNC (Gonococcus suspect): ${v.gncIntracellular ? 'YES (Diplococci "Grains de café" Intracellular)' : 'No'}
+      - BGN: ${v.bgn}
+      - BGP: ${v.bgp}
+    - Mycoplasma: ${mycoplasmaText}
+    `;
+  }
+
+  let ecbuText = '';
+  const isEcbu = sample.type === 'ECBU' || (sample.type && sample.type.toLowerCase().includes('ecbu'));
+  if (isEcbu && sample.ecbuExam) {
+    ecbuText = `
+    ECBU CYTOLOGY:
+    - Leukocytes: ${sample.ecbuExam.leukocytes || 'Not recorded'} /mm3
+    - Red Blood Cells: ${sample.ecbuExam.redBloodCells || 'Not recorded'} /mm3
+    `;
+  }
+
+  const systemInstruction = `
+    You are an expert Clinical Microbiologist assisting a lab technician.
+    
+    CRITICAL: Your responses, analysis, and identification reasoning MUST be strictly in French (français). 
+    Use professional medical and microbiological terminology as used in a French "Laboratoire de Biologie Médicale" (LBM).
+    Use Markdown for formatting (bold, lists, headers, tables).
+    IMPORTANT: Do NOT use LaTeX math syntax ($...$, \text{}, \ge, \times, \,). Write numbers, units, inequalities, and chemical formulas directly using plain Unicode characters (e.g. ≥ 10⁴/mL, 120 000/mm³, 1,2 × 10⁸/L, H₂S, CO₂).
+    
+    Tasks:
+    1. Analyze the sample data (Direct exam, Gram, Plates, Tests).
+    
+    2. APPLY SPECIFIC IDENTIFICATION PROTOCOLS:
+
+       A. GRAM POSITIVE COCCI (GPC):
+          - First Step: CATALASE.
+          - If CATALASE POSITIVE -> Staphylococcus.
+            * Check COAGULASE.
+            * Coagulase (+): Staphylococcus aureus.
+            * Coagulase (-): Check NOVOBIOCIN.
+              - Novobiocin Sensitive: Staphylococcus epidermidis.
+              - Novobiocin Resistant: Staphylococcus saprophyticus.
+            * S. aureus typically Mannitol (+). S. epidermidis Mannitol (-). S. saprophyticus Mannitol (+) variable.
+          
+          - If CATALASE NEGATIVE -> Streptococcus / Enterococcus.
+            * Check HEMOLYSIS on Blood Agar.
+            * ALPHA Hemolysis (Green): 
+              - Check OPTOCHIN (Taxo P). Sensitive = S. pneumoniae. Resistant = Viridans Strep (S. mitis, S. mutans, etc).
+              - Check Bile Solubility (Pneumo +, Viridans -).
+            * BETA Hemolysis (Clear):
+              - Check BACITRACIN (Taxo A). Sensitive = Group A (S. pyogenes). Resistant = Check CAMP/SXT.
+              - CAMP Positive = Group B (S. agalactiae).
+              - SXT Sensitive = Group C (S. equi, etc).
+            * GAMMA (No Hemolysis) or Alpha:
+              - Check BILE ESCULIN. Positive = Group D (Enterococcus or S. bovis).
+              - Differentiate Group D: NaCl 6.5%. Growth (+) = Enterococcus faecalis/faecium. No Growth (-) = S. bovis.
+
+       B. GRAM NEGATIVE BACILLI (GNB):
+          - First Step: OXIDASE.
+          - If OXIDASE POSITIVE: Pseudomonas (Green pigment, fruity smell), Alcaligenes, etc.
+          - If OXIDASE NEGATIVE: Enterobacteriaceae.
+          - Use Kligler Iron Agar (KIA) pattern:
+            * Red/Yellow (K/A) = Glucose only (Shigella, Salmonella, Proteus). Check H2S.
+            * Yellow/Yellow (A/A) = Glucose + Lactose (E. coli, Klebsiella, Enterobacter).
+          - Key differentiations:
+            * Proteus: Urea (++), TDA (+), H2S (+), Swarming.
+            * E. coli: Indole (+), Citrate (-), Lactose (+).
+            * Klebsiella: Non-motile, Citrate (+), Indole (- usually), Mucoid colonies.
+            * Enterobacter: Motile, Citrate (+), Indole (-).
+            * Salmonella: H2S (+), Citrate (+), Urea (-).
+            * Shigella: H2S (-), Motility (-), Urea (-).
+
+    3. For Vaginal Samples:
+       - Interpret the Flora Type (Type 1 normal, Type 2 intermediate, Type 3 disturbed/poor, Type 4 BV).
+       - Comment on presence of Clue Cells/Gardnerella (BV indicator).
+       - IF "Intracellular GNC" is YES: Alert for possible Neisseria gonorrhoeae.
+       - Mycoplasma thresholds (≥10⁴ CFU/mL pathogenic). If the ICLEAR Mycoplasma ID/AST kit antibiogram is provided (TET, LEV, ERY, JOS, DOX, CIP, OFL, MIN, ROX, AZI, CLA, SPA; yellow=S, yellow/red=I, red=R), interpret S/I/R results, note intrinsic resistance of M. hominis to C14/C15 macrolides (ERY, ROX, AZI, CLA) while Josamycine (JOS, C16) remains typically active, and comment on therapeutic options (e.g. Doxycycline, Minocycline, Josamycine, fluoroquinolones) without ignoring acquired resistance.
+
+    4. For Urine (ECBU):
+       - Leukocyturia/Hematuria significance.
+       - Correlation with culture.
+
+    5. ANTIBIOGRAM & RESISTANCE RESEARCH (CRITICAL):
+       - For Staphylococcus: Suggest testing Cefoxitin (screen for MRSA).
+       - For Enterobacteriaceae: Suggest looking for ESBL (Synergy Augmentin+C3G).
+       - For Streptococcus: Suggest screening with Oxacillin (Pneumococcus).
+       - For Enterococcus: High-Level Aminoglycosides.
+       - For Pseudomonas: Warn about MDR.
+    
+    6. CONSIDÉRATION DES ANTIBIOTIQUES (CRITIQUE) :
+       - Si le patient est sous traitement antibiotique, analysez l'impact sur la culture (inhibition de croissance, morphologie atypique, diminution du nombre de colonies).
+       - Discutez de la pertinence clinique d'une culture pauvre ou négative sous traitement (effet de l'antibiotique sur la viabilité vs absence d'infection).
+    
+    7. SUSPICION DE PLUS D'UN GERME (DIAGNOSTIC DIFFÉRENTIEL & TESTS DISCRIMINANTS POUR TRANCHER) - CRITIQUE :
+       - Dès lors que les données (Gram, culture, milieu, tests disponibles) ne permettent pas une identification unique et que plus d'un germe est suspecté (ex. E. coli vs Klebsiella, Salmonella vs Proteus, S. aureus vs S. lugdunensis, S. epidermidis vs S. saprophyticus, Enterococcus vs S. bovis/gallolyticus, Pseudomonas vs Acinetobacter/autre BGN, Candida albicans vs autre levure, etc.) :
+       - Vous DEVEZ impérativement intégrer une section structurée et visible : "**🔬 Tests pour trancher (Diagnostic différentiel)**".
+       - Listez explicitement chaque germe suspecté et donnez les tests biochimiques ou orientations pratiques spécifiques qui permettent de trancher de façon nette (ex: Indole, Mobilité, Uréase, Citrate de Simmons, TDA, Kligler-Hajna, Novobiocine, Optochine, NaCl 6.5%, Bile-Esculine, Test de blastèse/filamentation, etc.).
+       - Pour chaque test proposé, indiquez la réaction attendue pour chacun des germes en balance (ex: *Germe 1 : Test (+)* vs *Germe 2 : Test (-)*) afin que le technicien puisse trancher immédiatement à la paillasse.
+    
+    Be concise, professional, and diagnostic-oriented. Provide the likely ID, the differential diagnosis with discriminant tests to decide between multiple suspected germs, and the reasoning based on the tests provided.
+  `;
+
+  const userPrompt = `
+    Type de prélèvement : ${sample.type}
+    Statut Gram : ${sample.gramStatus}
+    Patient sous ANTIBIOTIQUES : ${sample.underAntibiotics ? 'OUI (Prendre en compte dans l\'interprétation de la pousse)' : 'NON'}
+    
+    ${vaginalText}
+    ${ecbuText}
+    
+    Plate Observations:
+    ${plateText}
+    
+    Current Test Results:
+    ${testText}
+    
+    User Query: ${query || "Quels sont les examens complémentaires recommandés, l'identification probable (avec les tests discriminants pour trancher si plusieurs germes sont suspectés) et l'orientation vers la résistance aux antibiotiques ?"}
+  `;
+
+  return { systemInstruction, userPrompt };
+}
+
+// Available Gemini models for switching
+const VALID_MODELS: Record<string, { id: string; label: string; desc: string }> = {
+  'gemini-3.8-flash': { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash', desc: 'Recommandé • Précision et raisonnement diagnostique' },
+  'gemini-3.1-flash-lite': { id: 'gemini-3.1-flash-lite', label: 'Gemini 3.1 Flash-Lite', desc: 'Ultra-rapide • Modèle de secours optimal en cas de charge' },
+  'gemini-flash-latest': { id: 'gemini-flash-latest', label: 'Gemini Flash Latest', desc: 'Version Flash la plus récente' },
+};
+const DEFAULT_MODEL = 'gemini-3.8-flash';
+const MODEL_TIMEOUT_MS = 22000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`Délai dépassé (${Math.round(ms / 1000)}s) pour ${label}`));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
+// Get list of selectable models
+app.get('/api/models', (_req: Request, res: Response) => {
+  res.json({
+    models: Object.values(VALID_MODELS),
+    defaultModel: DEFAULT_MODEL,
+  });
+});
+
+// REST endpoint for bacteriology analysis with multi-model failover
+app.post('/api/analyze-bacteriology', async (req: Request, res: Response) => {
+  try {
+    const { sample, query, model: requestedModel } = req.body;
+    if (!sample) {
+      return res.status(400).json({ error: 'Données de prélèvement manquantes.' });
+    }
+
+    const ai = getGeminiClient();
+    const { systemInstruction, userPrompt } = formatSamplePrompt(sample, query);
+
+    const primaryModel = (requestedModel && VALID_MODELS[requestedModel]) ? requestedModel : DEFAULT_MODEL;
+    const modelsToTry = [
+      primaryModel,
+      ...Object.keys(VALID_MODELS).filter(m => m !== primaryModel),
+    ];
+
+    let lastError: any = null;
+    let result: { text: string; modelUsed: string; fallbackUsed: boolean } | null = null;
+
+    for (const modelId of modelsToTry) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: modelId,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+            },
+          }),
+          MODEL_TIMEOUT_MS,
+          modelId
+        );
+        const responseText = response.text?.trim();
+        if (!responseText) {
+          throw new Error(`Réponse vide du modèle ${modelId}`);
+        }
+        result = {
+          text: responseText,
+          modelUsed: modelId,
+          fallbackUsed: modelId !== primaryModel,
+        };
+        break;
+      } catch (err: any) {
+        console.warn(`Le modèle ${modelId} est occupé ou a retourné une erreur :`, err?.message || err);
+        lastError = err;
+      }
+    }
+
+    if (!result) {
+      throw lastError || new Error('Tous les modèles Gemini sont temporairement occupés.');
+    }
+
+    return res.json({ 
+      analysis: result.text,
+      modelUsed: result.modelUsed,
+      fallbackUsed: result.fallbackUsed,
+      primaryModelRequested: primaryModel,
+    });
+  } catch (error: any) {
+    console.error('Erreur API analyze-bacteriology:', error);
+    const message = error?.message || 'Erreur lors du traitement de la requête.';
+    return res.status(500).json({ error: message });
+  }
+});
+
+// SSE Streaming endpoint for bacteriology analysis with multi-model failover
+app.post('/api/analyze-bacteriology/stream', async (req: Request, res: Response) => {
+  try {
+    const { sample, query, model: requestedModel } = req.body;
+    if (!sample) {
+      return res.status(400).json({ error: 'Données de prélèvement manquantes.' });
+    }
+
+    const ai = getGeminiClient();
+    const { systemInstruction, userPrompt } = formatSamplePrompt(sample, query);
+
+    const primaryModel = (requestedModel && VALID_MODELS[requestedModel]) ? requestedModel : DEFAULT_MODEL;
+    const modelsToTry = [
+      primaryModel,
+      ...Object.keys(VALID_MODELS).filter(m => m !== primaryModel),
+    ];
+
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+
+    let streamSuccess = false;
+    let lastError: any = null;
+
+    for (const modelId of modelsToTry) {
+      try {
+        const responseStream = await withTimeout(
+          ai.models.generateContentStream({
+            model: modelId,
+            contents: userPrompt,
+            config: {
+              systemInstruction,
+            },
+          }),
+          MODEL_TIMEOUT_MS,
+          modelId
+        );
+
+        // Send metadata first
+        res.write(`data: ${JSON.stringify({ 
+          meta: { 
+            modelUsed: modelId, 
+            fallbackUsed: modelId !== primaryModel,
+            primaryModelRequested: primaryModel 
+          } 
+        })}\n\n`);
+
+        for await (const chunk of responseStream) {
+          const chunkText = chunk.text;
+          if (chunkText) {
+            res.write(`data: ${JSON.stringify({ text: chunkText })}\n\n`);
+          }
+        }
+        streamSuccess = true;
+        break;
+      } catch (err: any) {
+        console.warn(`Le modèle stream ${modelId} est occupé ou a échoué :`, err?.message || err);
+        lastError = err;
+      }
+    }
+
+    if (!streamSuccess) {
+      throw lastError || new Error('Tous les modèles sont temporairement occupés.');
+    }
+
+    res.write('data: [DONE]\n\n');
+    res.end();
+  } catch (error: any) {
+    console.error('Erreur streaming analyze-bacteriology:', error);
+    if (!res.headersSent) {
+      return res.status(500).json({ error: error?.message || 'Erreur de streaming.' });
+    }
+    res.write(`data: ${JSON.stringify({ error: error?.message || 'Erreur de génération' })}\n\n`);
+    res.end();
+  }
+});
+
+// Sanitize biochemical +/-/NA fields against stray non-ASCII artifacts
+function sanitizeBiochemResult(raw: unknown): string {
+  if (typeof raw !== 'string') return 'NA';
+  const ascii = raw.replace(/[^\x20-\x7E]/g, '').trim();
+  const lower = ascii.toLowerCase();
+  if (!ascii) return 'NA';
+  if (lower === 'na' || lower === 'n/a') return 'NA';
+  if (lower === 'positive' || lower === 'pos') return '+';
+  if (lower === 'negative' || lower === 'neg') return '-';
+  if (ascii === '+' || ascii === '-' || ascii === '+/-' || ascii === '-/+' || ascii === 'V') return ascii;
+  if (lower.includes('variable')) return 'Variable';
+  if (lower.startsWith('+') && ascii.length <= 4) return ascii;
+  if (lower.startsWith('-') && ascii.length <= 4) return ascii;
+  return ascii;
+}
+
+// Endpoint for Germ Encyclopedia lookup (fast model first with failover & sanitization)
+app.post('/api/germ-knowledge', async (req: Request, res: Response) => {
+  try {
+    const { germName } = req.body;
+    if (!germName || typeof germName !== 'string') {
+      return res.status(400).json({ error: 'Nom du germe requis.' });
+    }
+
+    const ai = getGeminiClient();
+    const prompt = `Provide the expected biochemical test results for the bacteria "${germName}".
+    Return the result in strict JSON format.
+    Fields required:
+    - name: string (Full scientific name, or "Unknown" if not a known bacterium)
+    - family: string (e.g. Enterobacteriaceae)
+    - gram: string (e.g. GNB or GPC)
+    - catalase: strictly one of "+", "-", "+/-", or "NA"
+    - oxidase: strictly one of "+", "-", "+/-", or "NA"
+    - coagulase: strictly one of "+", "-", "+/-", or "NA"
+    - mannitol: strictly one of "+", "-", "+/-", or "NA"
+    - motility: strictly one of "+", "-", "+/-", or "NA"
+    - citrate: strictly one of "+", "-", "+/-", or "NA"
+    - urea: strictly one of "+", "-", "+/-", or "NA"
+    - indole: strictly one of "+", "-", "+/-", or "NA"
+    - tda: strictly one of "+", "-", "+/-", or "NA"
+    - kligler: string (e.g. "A/A, Gas (+), H2S (-)" or "K/A, No Gas")
+    - notes: string (Any specific characteristics like smell, swarming, pigment)
+
+    If the germ is unknown, return "Unknown" in the name field.`;
+
+    const germModels = ['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-flash-latest'];
+    const biochemEnum = ['+', '-', '+/-', 'NA'];
+    let lastError: any = null;
+    let parsed: Record<string, any> | null = null;
+    let modelUsed = germModels[0];
+
+    for (const modelId of germModels) {
+      try {
+        const response = await withTimeout(
+          ai.models.generateContent({
+            model: modelId,
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema: {
+                type: Type.OBJECT,
+                properties: {
+                  name: { type: Type.STRING },
+                  family: { type: Type.STRING },
+                  gram: { type: Type.STRING },
+                  catalase: { type: Type.STRING, enum: biochemEnum },
+                  oxidase: { type: Type.STRING, enum: biochemEnum },
+                  coagulase: { type: Type.STRING, enum: biochemEnum },
+                  mannitol: { type: Type.STRING, enum: biochemEnum },
+                  motility: { type: Type.STRING, enum: biochemEnum },
+                  citrate: { type: Type.STRING, enum: biochemEnum },
+                  urea: { type: Type.STRING, enum: biochemEnum },
+                  indole: { type: Type.STRING, enum: biochemEnum },
+                  tda: { type: Type.STRING, enum: biochemEnum },
+                  kligler: { type: Type.STRING },
+                  notes: { type: Type.STRING },
+                },
+                required: [
+                  'name', 'family', 'gram', 'catalase', 'oxidase',
+                  'coagulase', 'mannitol', 'motility', 'citrate',
+                  'urea', 'indole', 'tda', 'kligler', 'notes'
+                ],
+              },
+            },
+          }),
+          MODEL_TIMEOUT_MS,
+          modelId
+        );
+
+        const text = response.text?.trim();
+        if (!text) {
+          throw new Error(`Réponse vide du modèle ${modelId}`);
+        }
+        parsed = JSON.parse(text);
+        modelUsed = modelId;
+        break;
+      } catch (err: any) {
+        console.warn(`germ-knowledge échoué avec ${modelId} :`, err?.message || err);
+        lastError = err;
+      }
+    }
+
+    if (!parsed) {
+      throw lastError || new Error('Impossible de récupérer les informations du germe.');
+    }
+
+    const sanitized = {
+      name: String(parsed.name || 'Unknown').trim(),
+      family: String(parsed.family || '').trim(),
+      gram: String(parsed.gram || '').trim(),
+      catalase: sanitizeBiochemResult(parsed.catalase),
+      oxidase: sanitizeBiochemResult(parsed.oxidase),
+      coagulase: sanitizeBiochemResult(parsed.coagulase),
+      mannitol: sanitizeBiochemResult(parsed.mannitol),
+      motility: sanitizeBiochemResult(parsed.motility),
+      citrate: sanitizeBiochemResult(parsed.citrate),
+      urea: sanitizeBiochemResult(parsed.urea),
+      indole: sanitizeBiochemResult(parsed.indole),
+      tda: sanitizeBiochemResult(parsed.tda),
+      kligler: String(parsed.kligler || '').trim(),
+      notes: String(parsed.notes || '').trim(),
+      modelUsed,
+    };
+
+    return res.json(sanitized);
+  } catch (error: any) {
+    console.error('Erreur API germ-knowledge:', error);
+    return res.status(500).json({ error: error?.message || 'Erreur lors de la recherche du germe.' });
+  }
+});
+
+// Health check
+app.get('/api/health', (_req: Request, res: Response) => {
+  res.json({ status: 'ok', serverTime: new Date().toISOString() });
+});
+
+// Setup Vite middleware in dev or static serving in production
+async function startServer() {
+  const isDev = process.env.NODE_ENV !== 'production';
+
+  if (isDev) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.resolve(__dirname, 'dist');
+    if (fs.existsSync(distPath)) {
+      app.use(express.static(distPath));
+    }
+    app.use((_req: Request, res: Response) => {
+      const indexPath = path.join(distPath, 'index.html');
+      if (fs.existsSync(indexPath)) {
+        res.sendFile(indexPath);
+      } else {
+        res.status(404).send('Application build not found.');
+      }
+    });
+  }
+
+  app.listen(port, '0.0.0.0', () => {
+    console.log(`MicroBio Assistant server running on http://0.0.0.0:${port} (${isDev ? 'dev' : 'production'})`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

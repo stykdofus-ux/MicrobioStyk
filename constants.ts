@@ -46,6 +46,7 @@ export const DEFAULT_VAGINAL_EXAM: VaginalExam = {
   yeasts: Quantity.ABSENT,
   trichomonas: Quantity.ABSENT,
   floraType: 'Type 1',
+  floraAuto: true,
   doderlein: Quantity.MANY,
   gardnerella: Quantity.ABSENT,
   cocciPos: Quantity.ABSENT,
@@ -56,7 +57,21 @@ export const DEFAULT_VAGINAL_EXAM: VaginalExam = {
   mycoplasma: {
     performed: false,
     mHominis: { result: 'Negative', titerHigh: false },
-    uUrealyticum: { result: 'Negative', titerHigh: false }
+    uUrealyticum: { result: 'Negative', titerHigh: false },
+    antibiogram: {
+      tetracycline: 'NT',
+      levofloxacine: 'NT',
+      erythromycine: 'NT',
+      josamycine: 'NT',
+      doxycycline: 'NT',
+      ciprofloxacine: 'NT',
+      ofloxacine: 'NT',
+      minocycline: 'NT',
+      roxithromycine: 'NT',
+      azithromycine: 'NT',
+      clarithromycine: 'NT',
+      sparfloxacine: 'NT',
+    }
   }
 };
 

@@ -26,6 +26,23 @@ export enum Quantity {
   VERY_MANY = 'Très nombreux'
 }
 
+export type SensitivityStatus = 'NT' | 'S' | 'I' | 'R';
+
+export interface MycoplasmaAntibiogram {
+  tetracycline: SensitivityStatus;    // TET
+  levofloxacine: SensitivityStatus;   // LEV
+  erythromycine: SensitivityStatus;   // ERY
+  josamycine: SensitivityStatus;      // JOS
+  doxycycline: SensitivityStatus;     // DOX
+  ciprofloxacine: SensitivityStatus;  // CIP
+  ofloxacine: SensitivityStatus;      // OFL
+  minocycline: SensitivityStatus;     // MIN
+  roxithromycine: SensitivityStatus;  // ROX
+  azithromycine: SensitivityStatus;   // AZI
+  clarithromycine: SensitivityStatus; // CLA
+  sparfloxacine: SensitivityStatus;   // SPA
+}
+
 export interface MycoplasmaResult {
   result: 'Positive' | 'Negative';
   titerHigh: boolean; // true if >= 10^4 CFU/ml
@@ -41,6 +58,7 @@ export interface VaginalExam {
   
   // Gram / Flora
   floraType: 'Type 1' | 'Type 2' | 'Type 3' | 'Type 4';
+  floraAuto?: boolean;
   doderlein: Quantity;
   gardnerella: Quantity; // "G. vaginalis (mobiluncus, clue cells)"
   
@@ -56,6 +74,7 @@ export interface VaginalExam {
     performed: boolean;
     mHominis: MycoplasmaResult;
     uUrealyticum: MycoplasmaResult;
+    antibiogram?: MycoplasmaAntibiogram;
   };
 }
 
@@ -137,6 +156,8 @@ export interface Sample {
   tests: TestEntry[];
   aiAnalysis?: string;
   aiQuery?: string;
+  aiModelUsed?: string;
+  aiFallbackUsed?: boolean;
   status: 'Processing' | 'Ready for ID' | 'Completed';
 }
 

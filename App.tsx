@@ -35,7 +35,11 @@ const App: React.FC = () => {
   };
 
   const handleUpdateSample = (updated: Sample) => {
-    setSamples(samples.map(s => s.id === updated.id ? updated : s));
+    setSamples(prev => prev.map(s => s.id === updated.id ? updated : s));
+  };
+
+  const handlePatchSample = (sampleId: string, patch: Partial<Sample>) => {
+    setSamples(prev => prev.map(s => s.id === sampleId ? { ...s, ...patch } : s));
   };
 
   const getHeaderTitle = () => {
@@ -142,7 +146,8 @@ const App: React.FC = () => {
                 {activeSample ? (
                   <WorkBench 
                     sample={activeSample} 
-                    onUpdateSample={handleUpdateSample} 
+                    onUpdateSample={handleUpdateSample}
+                    onPatchSample={handlePatchSample}
                   />
                 ) : (
                   <div className="h-full flex flex-col items-center justify-center text-slate-400">
