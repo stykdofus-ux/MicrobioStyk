@@ -10,6 +10,8 @@ interface Plate {
   growth: string;
   morphology: string;
   smell?: string;
+  gramStatus?: string;
+  tests?: TestItem[];
 }
 
 interface TestItem {
@@ -54,24 +56,34 @@ const getGeminiClient = () => {
   });
 };
 
-function formatSamplePrompt(sample: SampleData, query?: string) {
-  const plateText = (sample.plates || []).map(p =>
-    `- On ${p.media}: ${p.growth} growth. ${p.morphology}. Smell: ${p.smell || 'Not recorded'}`
-  ).join('\n') || 'No plate observations.';
+function formatTestList(tests?: TestItem[]): string {
+  if (!tests || tests.length === 0) return 'No biochemical tests performed yet.';
+  return tests.map(t => {
+    const isPending = !t.result || t.result === 'Pending';
+    let extra = '';
+    if (!isPending && t.type && t.type.toLowerCase().includes('kligler')) {
+      extra += t.gas ? ' | Gas(+)' : ' | Gas(-)';
+      extra += t.h2s ? ' | H₂S(+)' : ' | H₂S(-)';
+    }
+    if (!isPending && t.type && t.type.toLowerCase().includes('mannitol')) {
+      extra += t.motility ? ' | Mobilité(+)' : ' | Mobilité(-)';
+    }
+    return `    * ${t.type}: ${t.result}${extra}`;
+  }).join('\n');
+}
 
-  const testText = (sample.tests || []).length > 0
-    ? sample.tests.map(t => {
-        let extra = '';
-        if (t.type && (t.type.includes('Kligler') || t.type.toLowerCase().includes('kligler'))) {
-          if (t.gas) extra += ' Gas(+)';
-          if (t.h2s) extra += ' H2S(+)';
-        }
-        if (t.type && (t.type.includes('Mannitol') || t.type.toLowerCase().includes('mannitol'))) {
-          if (t.motility) extra += ' Motility(+)';
-        }
-        return `- ${t.type}: ${t.result}${extra}`;
-      }).join('\n')
-    : 'No biochemical tests performed yet.';
+function formatSamplePrompt(sample: SampleData, query?: string) {
+  const plateText = (sample.plates || []).map((p, idx) => {
+    const gramLine = p.gramStatus ? p.gramStatus : 'Non renseigné';
+    const plateTests = p.tests && p.tests.length > 0
+      ? `\n${formatTestList(p.tests)}`
+      : ' Aucun test biochimique saisi pour ce milieu.';
+    return `- Milieu #${idx + 1}: ${p.media} | Croissance: ${p.growth} | Morphologie: ${p.morphology} | Odeur: ${p.smell || 'Not recorded'}
+  - Coloration de Gram (ce milieu): ${gramLine}
+  - Tests biochimiques (ce milieu):${plateTests}`;
+  }).join('\n') || 'No plate observations.';
+
+  const testText = formatTestList(sample.tests);
 
   let vaginalText = '';
   const isVaginal = sample.type === 'Prélèvement Vaginal' || (sample.type && sample.type.toLowerCase().includes('vaginal'));
@@ -127,6 +139,7 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
       - BGN: ${v.bgn}
       - BGP: ${v.bgp}
     - Mycoplasma: ${mycoplasmaText}
+    - Test rapide (TROD) Chlamydia trachomatis: ${v.chlamydiaTrod?.performed ? (v.chlamydiaTrod.result === 'Positive' ? 'POSITIF' : 'NÉGATIF') : 'Non réalisé'}
     `;
   }
 
@@ -149,7 +162,7 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
     IMPORTANT: Do NOT use LaTeX math syntax ($...$, \text{}, \ge, \times, \,). Write numbers, units, inequalities, and chemical formulas directly using plain Unicode characters (e.g. ≥ 10⁴/mL, 120 000/mm³, 1,2 × 10⁸/L, H₂S, CO₂).
     
     Tasks:
-    1. Analyze the sample data (Direct exam, Gram, Plates, Tests).
+    1. Analyze the sample data (Direct exam, Culture Media / Plates, Per-Medium Gram Stain & Per-Medium Biochemical Tests). If multiple culture media (plates) are recorded, analyze EACH medium/isolate separately using its OWN Gram stain and its OWN biochemical tests (clearly distinguishing co-infection, polymicrobial flora, or contamination).
     
     2. APPLY SPECIFIC IDENTIFICATION PROTOCOLS:
 
@@ -191,11 +204,16 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
             * Salmonella: H2S (+), Citrate (+), Urea (-).
             * Shigella: H2S (-), Motility (-), Urea (-).
 
+       C. YEASTS / SABOURAUD (LEVURES):
+          - Blastèse (Test de filamentation en sérum à 37°C, 2–3 h): Positif (+) oriente vers Candida albicans (ou C. dubliniensis); Négatif (-) oriente vers Candida non-albicans (ou autre levure).
+          - Milieu chromogène (ex. CHROMagar Candida) pour identifier l'espèce: Vert = C. albicans, Bleu métallique = C. tropicalis, Rose sec/plat = C. krusei (résistance naturelle au fluconazole), Mauve/Violet = C. glabrata (sensibilité diminuée au fluconazole), Blanc/Crème = C. parapsilosis.
+
     3. For Vaginal Samples:
        - Interpret the Flora Type (Type 1 normal, Type 2 intermediate, Type 3 disturbed/poor, Type 4 BV).
        - Comment on presence of Clue Cells/Gardnerella (BV indicator).
        - IF "Intracellular GNC" is YES: Alert for possible Neisseria gonorrhoeae.
        - Mycoplasma thresholds (≥10⁴ CFU/mL pathogenic). If the ICLEAR Mycoplasma ID/AST kit antibiogram is provided (TET, LEV, ERY, JOS, DOX, CIP, OFL, MIN, ROX, AZI, CLA, SPA; yellow=S, yellow/red=I, red=R), interpret S/I/R results, note intrinsic resistance of M. hominis to C14/C15 macrolides (ERY, ROX, AZI, CLA) while Josamycine (JOS, C16) remains typically active, and comment on therapeutic options (e.g. Doxycycline, Minocycline, Josamycine, fluoroquinolones) without ignoring acquired resistance.
+       - Chlamydia trachomatis rapid test (TROD): if POSITIF, alert for confirmed/probable STI (recommend co-infection screening: N. gonorrhoeae, M. genitalium, T. vaginalis, HIV/syphilis, and partner treatment); if NÉGATIF in a symptomatic or high-risk context, note the lower sensitivity of antigen TROD compared to NAAT/PCR and suggest PCR confirmation.
 
     4. For Urine (ECBU):
        - Leukocyturia/Hematuria significance.
@@ -223,19 +241,19 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
 
   const userPrompt = `
     Type de prélèvement : ${sample.type}
-    Statut Gram : ${sample.gramStatus}
+    Statut Gram global (fallback si aucun milieu) : ${sample.gramStatus}
     Patient sous ANTIBIOTIQUES : ${sample.underAntibiotics ? 'OUI (Prendre en compte dans l\'interprétation de la pousse)' : 'NON'}
     
     ${vaginalText}
     ${ecbuText}
     
-    Plate Observations:
+    Milieux de culture observés (avec Gram et tests biochimiques propres à chaque milieu) :
     ${plateText}
     
-    Current Test Results:
+    Tests biochimiques globaux (hors milieu spécifique / héritage) :
     ${testText}
     
-    User Query: ${query || "Quels sont les examens complémentaires recommandés, l'identification probable (avec les tests discriminants pour trancher si plusieurs germes sont suspectés) et l'orientation vers la résistance aux antibiotiques ?"}
+    User Query: ${query || "Quels sont les examens complémentaires recommandés, l'identification probable par milieu de culture (avec les tests discriminants pour trancher si plusieurs germes sont suspectés) et l'orientation vers la résistance aux antibiotiques ?"}
   `;
 
   return { systemInstruction, userPrompt };

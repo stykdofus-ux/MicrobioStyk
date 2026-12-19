@@ -4,7 +4,7 @@ import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIO
 import { analyzeBacteriologyCase, AVAILABLE_MODELS } from '../services/geminiService';
 import { evaluateVaginalFlora, MYCOPLASMA_ANTIBIOTICS, DEFAULT_MYCOPLASMA_ANTIBIOGRAM } from '../utils/vaginalFlora';
 import IclearMycoplasmaKit from './IclearMycoplasmaKit';
-import TestTube from './TestTube';
+import PlateBiochemBench from './PlateBiochemBench';
 import InterpretationGuide from './InterpretationGuide';
 import AnalysisMarkdownView from './AnalysisMarkdownView';
 import { Plus, Trash2, Microscope, Wand2, ArrowRight, Loader2, Activity, CheckCircle2, Wind, Beaker, Droplets, Info, X, BookOpen, Pill, Cpu, Zap, Sparkles, AlertTriangle, RefreshCw, ShieldCheck, RotateCcw } from 'lucide-react';
@@ -47,6 +47,10 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
            mHominis: { ...DEFAULT_VAGINAL_EXAM.mycoplasma.mHominis },
            uUrealyticum: { ...DEFAULT_VAGINAL_EXAM.mycoplasma.uUrealyticum },
            antibiogram: { ...DEFAULT_MYCOPLASMA_ANTIBIOGRAM },
+         },
+         chlamydiaTrod: {
+           performed: false,
+           result: 'Negative',
          },
        };
      }
@@ -204,6 +208,37 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
     });
   };
 
+  const toggleChlamydiaTrodPerformed = () => {
+    if (!sample.vaginalExam) return;
+    const current = sample.vaginalExam.chlamydiaTrod || { performed: false, result: 'Negative' as const };
+    onUpdateSample({
+      ...sample,
+      vaginalExam: {
+        ...sample.vaginalExam,
+        chlamydiaTrod: {
+          ...current,
+          performed: !current.performed,
+        },
+      },
+    });
+  };
+
+  const updateChlamydiaTrodResult = (result: 'Negative' | 'Positive') => {
+    if (!sample.vaginalExam) return;
+    const current = sample.vaginalExam.chlamydiaTrod || { performed: true, result: 'Negative' as const };
+    onUpdateSample({
+      ...sample,
+      vaginalExam: {
+        ...sample.vaginalExam,
+        chlamydiaTrod: {
+          ...current,
+          performed: true,
+          result,
+        },
+      },
+    });
+  };
+
 
   const addPlateObservation = () => {
     const newPlate: PlateObservation = {
@@ -211,7 +246,9 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
       media: newPlateMedia,
       morphology: newPlateMorph || 'No description provided',
       growth: newPlateGrowth,
-      smell: newPlateSmell
+      smell: newPlateSmell,
+      gramStatus: GramStatus.UNKNOWN,
+      tests: [],
     };
     onUpdateSample({ ...sample, plates: [...sample.plates, newPlate] });
     setNewPlateMorph('');
@@ -220,6 +257,53 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
 
   const removePlate = (id: string) => {
     onUpdateSample({ ...sample, plates: sample.plates.filter(p => p.id !== id) });
+  };
+
+  const updatePlateGram = (plateId: string, status: GramStatus) => {
+    const updatedPlates = sample.plates.map((p) =>
+      p.id === plateId ? { ...p, gramStatus: status } : p
+    );
+    const isFirstPlate = sample.plates[0]?.id === plateId;
+    const nextGlobalGram =
+      isFirstPlate || sample.gramStatus === GramStatus.UNKNOWN ? status : sample.gramStatus;
+    onUpdateSample({ ...sample, plates: updatedPlates, gramStatus: nextGlobalGram });
+  };
+
+  const setPlateTestResult = (plateId: string, type: TestType, result: TestResultValue) => {
+    const updatedPlates = sample.plates.map((p) => {
+      if (p.id !== plateId) return p;
+      const plateTests = p.tests ? [...p.tests] : [];
+      const existing = plateTests.find(t => t.type === type);
+      const nextTests = existing
+        ? plateTests.map(t => (t.type === type ? { ...t, result } : t))
+        : [...plateTests, { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, type, result, timestamp: Date.now() }];
+      return { ...p, tests: nextTests };
+    });
+    onUpdateSample({ ...sample, plates: updatedPlates });
+  };
+
+  const togglePlateTestDetail = (plateId: string, type: TestType, field: 'gas' | 'h2s' | 'motility') => {
+    const updatedPlates = sample.plates.map((p) => {
+      if (p.id !== plateId) return p;
+      const plateTests = p.tests ? [...p.tests] : [];
+      const existing = plateTests.find(t => t.type === type);
+      if (!existing) {
+        const firstOption = TEST_OPTIONS[type][0];
+        const newTest: TestEntry = {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          type,
+          result: firstOption,
+          timestamp: Date.now(),
+          [field]: true,
+        };
+        return { ...p, tests: [...plateTests, newTest] };
+      }
+      return {
+        ...p,
+        tests: plateTests.map(t => (t.type === type ? { ...t, [field]: !t[field] } : t)),
+      };
+    });
+    onUpdateSample({ ...sample, plates: updatedPlates });
   };
 
   const setTestResult = (type: TestType, result: TestResultValue) => {
@@ -324,38 +408,44 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
   const hasVitek = sample.tests.some(t => t.type === TestType.VITEK);
   const hasAPI = sample.tests.some(t => t.type === TestType.API_20E || t.type === TestType.API_STAPH);
 
-  const getSuggestedTests = () => {
+  const getSuggestedTestsFor = (gram: GramStatus, tests: TestEntry[], media?: string) => {
     const suggestions: TestType[] = [];
-    const hasTest = (t: TestType) => sample.tests.some(test => test.type === t);
+    const hasTest = (t: TestType) => tests.some(test => test.type === t);
+    const isSabouraud = Boolean(media && media.toLowerCase().includes('sabouraud'));
+
+    if (gram === GramStatus.YEAST || (isSabouraud && gram === GramStatus.UNKNOWN)) {
+      if (!hasTest(TestType.GERM_TUBE)) suggestions.push(TestType.GERM_TUBE);
+      if (!hasTest(TestType.YEAST_ID)) suggestions.push(TestType.YEAST_ID);
+      return suggestions;
+    }
 
     // Initial logic based on Gram Status
-    if (sample.gramStatus === GramStatus.GNB) {
+    if (gram === GramStatus.GNB) {
       if (!hasTest(TestType.OXIDASE)) suggestions.push(TestType.OXIDASE);
       else {
         // If Oxidase Negative -> Enterobacteriaceae logic
-        const ox = sample.tests.find(t => t.type === TestType.OXIDASE);
+        const ox = tests.find(t => t.type === TestType.OXIDASE);
         if (ox?.result === TestResultValue.NEGATIVE) {
           MINI_GALLERIE.forEach(t => {
             if (!hasTest(t)) suggestions.push(t);
           });
         }
       }
-    } else if (sample.gramStatus === GramStatus.GPC) {
+    } else if (gram === GramStatus.GPC) {
       if (!hasTest(TestType.CATALASE)) suggestions.push(TestType.CATALASE);
       else {
-        const cat = sample.tests.find(t => t.type === TestType.CATALASE);
+        const cat = tests.find(t => t.type === TestType.CATALASE);
         
         if (cat?.result === TestResultValue.POSITIVE) {
            // Staphylococcus Pathway
            if (!hasTest(TestType.COAGULASE)) suggestions.push(TestType.COAGULASE);
-           const coag = sample.tests.find(t => t.type === TestType.COAGULASE);
+           const coag = tests.find(t => t.type === TestType.COAGULASE);
            // If Coagulase Negative -> Check Novobiocin for S. sapro vs S. epidermidis
            if (coag?.result === TestResultValue.NEGATIVE && !hasTest(TestType.NOVOBIOCIN)) {
               suggestions.push(TestType.NOVOBIOCIN);
            }
         } else if (cat?.result === TestResultValue.NEGATIVE) {
            // Streptococcus Pathway
-           // We can't easily know hemolysis from here structurally, so suggest the panel
            if (!hasTest(TestType.OPTOCHIN)) suggestions.push(TestType.OPTOCHIN);
            if (!hasTest(TestType.BACITRACIN)) suggestions.push(TestType.BACITRACIN);
            if (!hasTest(TestType.CAMP)) suggestions.push(TestType.CAMP);
@@ -363,18 +453,15 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
            if (!hasTest(TestType.NACL_6_5)) suggestions.push(TestType.NACL_6_5);
         }
       }
-    } else if (sample.gramStatus === GramStatus.YEAST) {
-      if (!hasTest(TestType.GERM_TUBE)) suggestions.push(TestType.GERM_TUBE);
-      if (!hasTest(TestType.YEAST_ID)) suggestions.push(TestType.YEAST_ID);
-    } else if (sample.gramStatus === GramStatus.GPB) {
+    } else if (gram === GramStatus.GPB) {
       if (!hasTest(TestType.CATALASE)) suggestions.push(TestType.CATALASE);
-    } else if (sample.gramStatus === GramStatus.GNC) {
+    } else if (gram === GramStatus.GNC) {
       if (!hasTest(TestType.OXIDASE)) suggestions.push(TestType.OXIDASE);
     }
     return suggestions;
   };
 
-  const suggestedTests = getSuggestedTests();
+  const suggestedTests = getSuggestedTestsFor(sample.gramStatus, sample.tests);
 
   // Helper for rendering Quantity Selects
   const renderQuantitySelect = (label: string, field: keyof VaginalExam, isBold = false) => (
@@ -484,7 +571,7 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
           onClick={() => setActiveTab('biochem')}
           className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'biochem' ? 'border-teal-500 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
         >
-          2. Tests Biochimiques
+          2. Tests Biochimiques{sample.plates.length > 0 ? ` (${sample.plates.length})` : ''}
         </button>
         <button 
           onClick={() => setActiveTab('id')}
@@ -760,62 +847,213 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                   })()}
                 </div>
 
+                {/* Test rapide (TROD) Chlamydia trachomatis */}
+                <div className="mt-6">
+                  <div className="flex items-center justify-between mb-3 border-b border-pink-200 pb-1">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-pink-600">
+                      Test rapide (TROD) — <span className="italic normal-case">Chlamydia trachomatis</span>
+                    </h4>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <span className="text-xs text-slate-500">Test utilisé?</span>
+                      <div
+                        className={`w-8 h-4 rounded-full p-0.5 transition-colors ${
+                          sample.vaginalExam.chlamydiaTrod?.performed ? 'bg-pink-500' : 'bg-slate-300'
+                        }`}
+                        onClick={toggleChlamydiaTrodPerformed}
+                      >
+                        <div
+                          className={`w-3 h-3 bg-white rounded-full shadow-sm transform transition-transform ${
+                            sample.vaginalExam.chlamydiaTrod?.performed ? 'translate-x-4' : 'translate-x-0'
+                          }`}
+                        />
+                      </div>
+                    </label>
+                  </div>
+
+                  {sample.vaginalExam.chlamydiaTrod?.performed && (
+                    <div className="bg-white p-3.5 rounded-lg border border-pink-100 flex flex-wrap items-center justify-between gap-4">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-sm font-bold text-slate-700 italic">Chlamydia trachomatis (TROD)</span>
+                        <span className="text-[11px] text-slate-500">
+                          Détection antigénique rapide — confirmation par PCR recommandée si négatif avec symptômes.
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateChlamydiaTrodResult('Negative')}
+                          className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                            sample.vaginalExam.chlamydiaTrod.result === 'Negative'
+                              ? 'bg-emerald-600 text-white border-emerald-700 shadow-xs'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          Négatif
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateChlamydiaTrodResult('Positive')}
+                          className={`px-4 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                            sample.vaginalExam.chlamydiaTrod.result === 'Positive'
+                              ? 'bg-rose-600 text-white border-rose-700 shadow-xs'
+                              : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                          }`}
+                        >
+                          Positif
+                        </button>
+                      </div>
+                      {sample.vaginalExam.chlamydiaTrod.result === 'Positive' && (
+                        <div className="w-full flex items-center gap-2 text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200 rounded-lg px-3 py-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                          <span>
+                            Alerte IST : TROD <em>Chlamydia trachomatis</em> positif — envisager le bilan de co-infections (<em>N. gonorrhoeae</em>, <em>M. genitalium</em>, VIH, syphilis) et la prise en charge du/des partenaire(s).
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
               </div>
             )}
 
-            {/* General Gram Stain (Keep for all, but maybe optional if Vaginal is full) */}
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h3 className="font-semibold text-slate-800 mb-3 flex items-center gap-2">
-                <div className="w-6 h-6 rounded bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-xs">G</div>
-                Statut Coloration de Gram (Isolat Principal)
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {Object.values(GramStatus).map((status) => (
-                  <button
-                    key={status}
-                    onClick={() => updateGram(status as GramStatus)}
-                    className={`px-3 py-2 text-sm rounded-lg border transition-all text-left ${
-                      sample.gramStatus === status 
-                        ? 'bg-purple-50 border-purple-500 text-purple-700 ring-1 ring-purple-500' 
-                        : 'bg-white border-slate-200 text-slate-600 hover:border-purple-300'
-                    }`}
-                  >
-                    {status}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Plate List */}
-            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-              <h3 className="font-semibold text-slate-800 mb-4 flex items-center gap-2">
-                 <div className="w-6 h-6 rounded bg-teal-100 text-teal-600 flex items-center justify-center font-bold text-xs">P</div>
-                 Boîtes Observées
-              </h3>
-              
-              <div className="space-y-3 mb-6">
-                {sample.plates.map(plate => (
-                  <div key={plate.id} className="flex items-start justify-between p-3 bg-slate-50 rounded-lg border border-slate-100">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-semibold text-slate-700">{plate.media}</span>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${
-                          plate.growth === 'Heavy' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
-                        }`}>{plate.growth}</span>
-                        {plate.smell && plate.smell !== 'Not Recorded' && plate.smell !== 'None / Neutral' && (
-                          <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 flex items-center gap-1">
-                            <Wind className="w-3 h-3"/> {plate.smell}
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-sm text-slate-600 mt-1">{plate.morphology}</p>
-                    </div>
-                    <button onClick={() => removePlate(plate.id)} className="text-slate-400 hover:text-red-500">
-                      <Trash2 className="w-4 h-4" />
+            {/* Fallback global Gram only when no culture medium has been added yet */}
+            {sample.plates.length === 0 && (
+              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="font-semibold text-slate-800 flex items-center gap-2">
+                    <div className="w-6 h-6 rounded bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-xs">G</div>
+                    Statut Coloration de Gram (Global — aucun milieu ajouté)
+                  </h3>
+                  <span className="text-[11px] text-slate-500 italic">
+                    Ajoutez un milieu ci-dessous pour attribuer un Gram par boîte.
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {Object.values(GramStatus).map((status) => (
+                    <button
+                      key={status}
+                      type="button"
+                      onClick={() => updateGram(status as GramStatus)}
+                      className={`px-3 py-2 text-sm rounded-lg border transition-all text-left cursor-pointer ${
+                        sample.gramStatus === status 
+                          ? 'bg-purple-50 border-purple-500 text-purple-700 ring-1 ring-purple-500' 
+                          : 'bg-white border-slate-200 text-slate-600 hover:border-purple-300'
+                      }`}
+                    >
+                      {status}
                     </button>
-                  </div>
-                ))}
-                {sample.plates.length === 0 && <p className="text-sm text-slate-400 italic">Aucune boîte enregistrée.</p>}
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Plate List with Per-Medium Gram Stain Underneath Each Plate */}
+            <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="font-semibold text-slate-800 flex items-center gap-2">
+                  <div className="w-6 h-6 rounded bg-teal-100 text-teal-600 flex items-center justify-center font-bold text-xs">P</div>
+                  Milieux de Culture Observés & Gram par Milieu
+                </h3>
+                {sample.plates.length > 0 && (
+                  <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    {sample.plates.length} milieu{sample.plates.length > 1 ? 'x' : ''}
+                  </span>
+                )}
+              </div>
+              
+              <div className="space-y-4 mb-6">
+                {sample.plates.map((plate, idx) => {
+                  const plateGram = plate.gramStatus || GramStatus.UNKNOWN;
+                  const plateTestCount = (plate.tests || []).filter(t => t.result !== TestResultValue.PENDING).length;
+                  return (
+                    <div key={plate.id} className="bg-slate-50 rounded-xl border border-slate-200 overflow-hidden shadow-xs">
+                      <div className="flex items-start justify-between gap-3 p-3.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-teal-100 text-teal-800 border border-teal-200">
+                              Milieu #{idx + 1}
+                            </span>
+                            <span className="font-bold text-slate-800">{plate.media}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                              plate.growth === 'Heavy' || (plate.growth as string) === 'Abondante'
+                                ? 'bg-red-100 text-red-700'
+                                : (plate.growth as string) === 'Pas de culture' || plate.growth === 'No Growth'
+                                  ? 'bg-slate-200 text-slate-700'
+                                  : 'bg-green-100 text-green-700'
+                            }`}>{plate.growth}</span>
+                            {plate.smell && plate.smell !== 'Not Recorded' && plate.smell !== 'None / Neutral' && (
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 flex items-center gap-1">
+                                <Wind className="w-3 h-3"/> {plate.smell}
+                              </span>
+                            )}
+                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                              plateGram === GramStatus.UNKNOWN
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-purple-50 text-purple-800 border-purple-200'
+                            }`}>
+                              Gram : {plateGram === GramStatus.UNKNOWN ? 'À renseigner' : plateGram}
+                            </span>
+                            {plateTestCount > 0 && (
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                                {plateTestCount} test{plateTestCount > 1 ? 's' : ''}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-slate-600 mt-1.5">{plate.morphology}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => removePlate(plate.id)}
+                          className="text-slate-400 hover:text-red-500 p-1 transition-colors cursor-pointer shrink-0"
+                          title="Supprimer ce milieu"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      {/* Dedicated Coloration de Gram directly UNDER each culture medium */}
+                      <div className="bg-white border-t border-slate-200 px-3.5 py-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <span className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                            <span className="w-5 h-5 rounded bg-purple-100 text-purple-700 inline-flex items-center justify-center font-bold text-[10px]">
+                              G
+                            </span>
+                            Coloration de Gram — <span className="text-teal-700">{plate.media}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('biochem')}
+                            className="text-[11px] font-semibold text-teal-700 hover:text-teal-900 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            Tests biochimiques <ArrowRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {Object.values(GramStatus).map((status) => (
+                            <button
+                              key={status}
+                              type="button"
+                              onClick={() => updatePlateGram(plate.id, status as GramStatus)}
+                              className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-all text-left cursor-pointer ${
+                                plateGram === status
+                                  ? 'bg-purple-50 border-purple-500 text-purple-800 ring-1 ring-purple-500 font-semibold'
+                                  : 'bg-white border-slate-200 text-slate-600 hover:border-purple-300 hover:bg-purple-50/30'
+                              }`}
+                            >
+                              {status}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                {sample.plates.length === 0 && (
+                  <p className="text-sm text-slate-400 italic">
+                    Aucun milieu enregistré. Ajoutez vos milieux de culture ci-dessous pour saisir la coloration de Gram et les tests biochimiques propres à chacun.
+                  </p>
+                )}
               </div>
 
               {/* Add New Plate Form */}
@@ -879,133 +1117,104 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
 
         {/* TAB 2: BIOCHEM */}
         {activeTab === 'biochem' && (
-          <div className="space-y-8 max-w-5xl mx-auto">
-            
-            {/* Suggested Workflow */}
-            <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
-              <h3 className="font-semibold text-blue-800 mb-2 flex items-center gap-2">
-                <Activity className="w-5 h-5" /> Suite Recommandée
-              </h3>
-              <p className="text-sm text-blue-700 mb-3">
-                Basé sur la coloration de <strong>{sample.gramStatus}</strong>, les tests suivants sont recommandés :
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {suggestedTests.length > 0 ? suggestedTests.map(t => (
-                  <span key={t} className="px-3 py-1 bg-white text-blue-600 text-xs font-bold border border-blue-200 rounded-full shadow-sm animate-pulse">
-                    {t}
+          <div className="space-y-6 max-w-5xl mx-auto">
+            {sample.plates.length > 0 ? (
+              <>
+                {/* Compact Summary Strip of All Culture Media */}
+                <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 shadow-xs flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">
+                    {sample.plates.length} milieu{sample.plates.length > 1 ? 'x' : ''} :
                   </span>
-                )) : (
-                  <span className="text-sm italic text-blue-500">
-                    {sample.gramStatus === GramStatus.UNKNOWN 
-                      ? "Veuillez d'abord renseigner le Gram." 
-                      : "Aucun test supplémentaire n'est strictement recommandé par le système pour ce Gram (ID probable ou tests déjà en cours)."}
-                  </span>
-                )}
-              </div>
-            </div>
+                  {sample.plates.map((plate, idx) => {
+                    const g = plate.gramStatus || GramStatus.UNKNOWN;
+                    const count = (plate.tests || []).filter(t => t.result !== TestResultValue.PENDING).length;
+                    return (
+                      <span
+                        key={plate.id}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full bg-slate-50 border border-slate-200 text-slate-700"
+                      >
+                        <strong className="text-teal-700">#{idx + 1} {plate.media}</strong>
+                        <span className="text-slate-300">•</span>
+                        <span className={g === GramStatus.UNKNOWN ? 'text-amber-700' : 'text-purple-700 font-semibold'}>
+                          {g === GramStatus.UNKNOWN ? 'Gram ?' : g}
+                        </span>
+                        <span className="text-slate-300">•</span>
+                        <span className="text-slate-500">{count} test{count > 1 ? 's' : ''}</span>
+                      </span>
+                    );
+                  })}
+                </div>
 
-            {/* Test Bench Visualization */}
-            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm">
-              <h3 className="font-semibold text-slate-800 mb-6 border-b pb-2">Tests de Paillasse (Cliquer pour changer)</h3>
-              
-              {/* Flex container for tubes */}
-              <div className="flex flex-wrap gap-8 justify-center items-end min-h-[140px]">
-                {/* Always show relevant tests or already added tests */}
-                {Array.from(new Set([...suggestedTests, ...sample.tests.map(t => t.type)])).map(testType => {
-                  const existingTest = sample.tests.find(t => t.type === testType);
-                  const currentResult = existingTest ? existingTest.result : TestResultValue.PENDING;
-                  const gas = existingTest?.gas || false;
-                  const h2s = existingTest?.h2s || false;
-                  const motility = existingTest?.motility || false;
-
+                {/* One Independent Biochemical Test Bench per Culture Medium */}
+                {sample.plates.map((plate, idx) => {
+                  const plateGram = plate.gramStatus || GramStatus.UNKNOWN;
+                  const plateTests = plate.tests || [];
+                  const plateSuggestions = getSuggestedTestsFor(plateGram, plateTests, plate.media);
                   return (
-                    <div key={testType} className="flex flex-col items-center gap-2">
-                       <TestTube 
-                          type={testType} 
-                          result={currentResult}
-                          gas={gas}
-                          h2s={h2s}
-                          motility={motility}
-                          onClick={() => {
-                            // Cycle through options
-                            const options = TEST_OPTIONS[testType] || [];
-                            const currIdx = options.indexOf(currentResult);
-                            const nextResult = currIdx === -1 ? options[0] : options[(currIdx + 1) % options.length];
-                            setTestResult(testType, nextResult);
-                          }} 
-                       />
-                       
-                       {/* Dropdown fallback/override */}
-                       <select 
-                        className="text-[10px] w-24 p-1 border rounded bg-slate-50"
-                        value={currentResult}
-                        onChange={(e) => setTestResult(testType, e.target.value as TestResultValue)}
-                       >
-                         <option value={TestResultValue.PENDING}>En attente</option>
-                         {TEST_OPTIONS[testType]?.map(opt => (
-                           <option key={opt} value={opt}>{opt}</option>
-                         ))}
-                       </select>
-
-                       {/* Kligler Specific Controls */}
-                       {testType === TestType.KLIGLER && (
-                         <div className="flex gap-1 mt-1">
-                           <button 
-                             onClick={() => toggleTestDetail(testType, 'gas')}
-                             className={`text-[9px] px-1.5 py-0.5 rounded border transition-colors ${
-                               gas ? 'bg-slate-700 text-white border-slate-800' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                             }`}
-                           >
-                             Gas
-                           </button>
-                           <button 
-                             onClick={() => toggleTestDetail(testType, 'h2s')}
-                             className={`text-[9px] px-1.5 py-0.5 rounded border transition-colors ${
-                               h2s ? 'bg-black text-white border-black' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                             }`}
-                           >
-                             H2S
-                           </button>
-                         </div>
-                       )}
-
-                       {/* Mannitol Motility Control */}
-                       {testType === TestType.MANNITOL && (
-                         <div className="flex gap-1 mt-1">
-                            <button 
-                             onClick={() => toggleTestDetail(testType, 'motility')}
-                             className={`text-[9px] px-1.5 py-0.5 rounded border transition-colors ${
-                               motility ? 'bg-teal-600 text-white border-teal-700' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
-                             }`}
-                           >
-                             Motility
-                           </button>
-                         </div>
-                       )}
-                    </div>
+                    <PlateBiochemBench
+                      key={plate.id}
+                      badgeLabel={`Milieu #${idx + 1}`}
+                      title={plate.media}
+                      growth={plate.growth}
+                      smell={plate.smell}
+                      morphology={plate.morphology}
+                      gramStatus={plateGram}
+                      onChangeGram={(status) => updatePlateGram(plate.id, status)}
+                      tests={plateTests}
+                      suggestedTests={plateSuggestions}
+                      onSetTestResult={(type, result) => setPlateTestResult(plate.id, type, result)}
+                      onToggleTestDetail={(type, field) => togglePlateTestDetail(plate.id, type, field)}
+                      accent="teal"
+                    />
                   );
                 })}
 
-                {/* Button to manually add other tests if logic misses them */}
-                <div className="relative group">
-                   <button className="h-24 w-16 border-2 border-dashed border-slate-300 rounded-lg flex flex-col items-center justify-center text-slate-400 hover:border-teal-400 hover:text-teal-500 transition-colors">
-                     <Plus className="w-6 h-6" />
-                     <span className="text-xs mt-1">Add</span>
-                   </button>
-                   <div className="absolute top-full mt-2 left-0 w-48 bg-white shadow-xl rounded-lg border border-slate-100 hidden group-hover:block p-2 z-50">
-                      {Object.values(TestType).map(t => (
-                        <button 
-                          key={t}
-                          onClick={() => setTestResult(t as TestType, TestResultValue.PENDING)}
-                          className="block w-full text-left text-xs p-2 hover:bg-slate-50 rounded"
-                        >
-                          {t}
-                        </button>
-                      ))}
-                   </div>
+                {/* Preserve legacy global tests if any exist */}
+                {sample.tests.length > 0 && (
+                  <PlateBiochemBench
+                    badgeLabel="Global"
+                    title="Tests globaux (non rattachés à un milieu)"
+                    gramStatus={sample.gramStatus}
+                    onChangeGram={updateGram}
+                    tests={sample.tests}
+                    suggestedTests={suggestedTests}
+                    onSetTestResult={setTestResult}
+                    onToggleTestDetail={toggleTestDetail}
+                    accent="slate"
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5 text-sm text-amber-900">
+                    <Info className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                    <span>
+                      Aucun milieu de culture n'est encore enregistré. Ajoutez vos milieux dans l'onglet <strong>1. Lecture &amp; Gram</strong> pour disposer d'une coloration de Gram et d'un banc biochimique dédiés à chaque boîte.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('plates')}
+                    className="text-xs font-bold px-3 py-1.5 rounded-lg bg-white text-amber-800 border border-amber-300 hover:bg-amber-100 transition-colors cursor-pointer"
+                  >
+                    Ajouter un milieu
+                  </button>
                 </div>
-              </div>
-            </div>
+
+                <PlateBiochemBench
+                  badgeLabel="Global"
+                  title="Tests biochimiques globaux (fallback)"
+                  gramStatus={sample.gramStatus}
+                  onChangeGram={updateGram}
+                  tests={sample.tests}
+                  suggestedTests={suggestedTests}
+                  onSetTestResult={setTestResult}
+                  onToggleTestDetail={toggleTestDetail}
+                  accent="slate"
+                />
+              </>
+            )}
 
              <div className="flex justify-between items-center">
               <button 

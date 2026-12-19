@@ -76,6 +76,12 @@ export interface VaginalExam {
     uUrealyticum: MycoplasmaResult;
     antibiogram?: MycoplasmaAntibiogram;
   };
+
+  // Test rapide (TROD) Chlamydia trachomatis
+  chlamydiaTrod?: {
+    performed: boolean;
+    result: 'Negative' | 'Positive';
+  };
 }
 
 export interface ECBUExam {
@@ -121,6 +127,13 @@ export enum TestResultValue {
   ALK_ACID = 'K/A (Red/Yellow)',
   ACID_ACID = 'A/A (Yellow/Yellow)',
   ALK_ALK = 'K/K (Red/Red)',
+  // Specific for Chromogenic Yeast Identification (Milieu chromogène Candida)
+  CANDIDA_ALBICANS = 'Vert (C. albicans)',
+  CANDIDA_TROPICALIS = 'Bleu métallique (C. tropicalis)',
+  CANDIDA_KRUSEI = 'Rose sec / plat (C. krusei)',
+  CANDIDA_GLABRATA = 'Mauve / Violet (C. glabrata)',
+  CANDIDA_PARAPSILOSIS = 'Blanc / Crème (C. parapsilosis)',
+  CANDIDA_OTHER = 'Autre couleur / espèce',
 }
 
 export interface TestEntry {
@@ -141,6 +154,8 @@ export interface PlateObservation {
   growth: 'No Growth' | 'Scanty' | 'Moderate' | 'Heavy';
   smell?: string; // e.g. "Grape-like", "Putrid"
   imageUrl?: string;
+  gramStatus?: GramStatus; // Coloration de Gram propre à ce milieu de culture
+  tests?: TestEntry[];     // Tests biochimiques propres à ce milieu de culture
 }
 
 export interface Sample {

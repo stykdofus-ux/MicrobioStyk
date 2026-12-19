@@ -72,6 +72,10 @@ export const DEFAULT_VAGINAL_EXAM: VaginalExam = {
       clarithromycine: 'NT',
       sparfloxacine: 'NT',
     }
+  },
+  chlamydiaTrod: {
+    performed: false,
+    result: 'Negative',
   }
 };
 
@@ -117,7 +121,14 @@ export const TEST_OPTIONS = {
   [TestType.NACL_6_5]: [TestResultValue.POSITIVE, TestResultValue.NEGATIVE],
 
   [TestType.GERM_TUBE]: [TestResultValue.POSITIVE, TestResultValue.NEGATIVE],
-  [TestType.YEAST_ID]: [TestResultValue.PENDING, TestResultValue.SENSITIVE, TestResultValue.RESISTANT],
+  [TestType.YEAST_ID]: [
+    TestResultValue.CANDIDA_ALBICANS,
+    TestResultValue.CANDIDA_TROPICALIS,
+    TestResultValue.CANDIDA_KRUSEI,
+    TestResultValue.CANDIDA_GLABRATA,
+    TestResultValue.CANDIDA_PARAPSILOSIS,
+    TestResultValue.CANDIDA_OTHER,
+  ],
 
   [TestType.VITEK]: [TestResultValue.PENDING, TestResultValue.POSITIVE, TestResultValue.NEGATIVE],
   [TestType.API_20E]: [TestResultValue.PENDING, TestResultValue.POSITIVE, TestResultValue.NEGATIVE],

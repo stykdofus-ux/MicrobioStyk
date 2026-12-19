@@ -10,6 +10,41 @@ interface TestTubeProps {
   motility?: boolean;
 }
 
+const getTubeLabel = (type: TestType): string => {
+  switch (type) {
+    case TestType.GERM_TUBE: return 'Blastèse';
+    case TestType.YEAST_ID: return 'Chromogène';
+    case TestType.KLIGLER: return 'Kligler';
+    case TestType.MANNITOL: return 'Mannitol';
+    case TestType.CITRATE: return 'Citrate';
+    case TestType.BILE_ESCULIN: return 'Bile Esc.';
+    case TestType.NACL_6_5: return 'NaCl 6,5%';
+    case TestType.API_20E: return 'API 20E';
+    case TestType.API_STAPH: return 'API Staph';
+    case TestType.VITEK: return 'Vitek';
+    default: return type.split(' ')[0];
+  }
+};
+
+const getChromogenicStyle = (result: TestResultValue) => {
+  switch (result) {
+    case TestResultValue.CANDIDA_ALBICANS:
+      return { plate: 'bg-emerald-500 border-emerald-600 text-white', label: 'C. albicans', colorName: 'Vert' };
+    case TestResultValue.CANDIDA_TROPICALIS:
+      return { plate: 'bg-blue-600 border-blue-700 text-white', label: 'C. tropicalis', colorName: 'Bleu' };
+    case TestResultValue.CANDIDA_KRUSEI:
+      return { plate: 'bg-pink-400 border-pink-500 text-white', label: 'C. krusei', colorName: 'Rose' };
+    case TestResultValue.CANDIDA_GLABRATA:
+      return { plate: 'bg-purple-600 border-purple-700 text-white', label: 'C. glabrata', colorName: 'Mauve' };
+    case TestResultValue.CANDIDA_PARAPSILOSIS:
+      return { plate: 'bg-amber-50 border-amber-300 text-slate-800', label: 'C. parapsil.', colorName: 'Blanc' };
+    case TestResultValue.CANDIDA_OTHER:
+      return { plate: 'bg-amber-200 border-amber-400 text-amber-950', label: 'Autre esp.', colorName: 'Autre' };
+    default:
+      return { plate: 'bg-gray-100 border-gray-300 border-dashed text-gray-400', label: '?', colorName: '' };
+  }
+};
+
 const TestTube: React.FC<TestTubeProps> = ({ type, result, onClick, gas, h2s, motility }) => {
   
   const getColors = () => {
@@ -52,6 +87,12 @@ const TestTube: React.FC<TestTubeProps> = ({ type, result, onClick, gas, h2s, mo
       }
 
       return `bg-gradient-to-b ${fromColor} ${toColor} ${borderColor} ${textColor}`;
+    }
+
+    // Blastèse (Test de Filamentation en sérum)
+    if (type === TestType.GERM_TUBE) {
+      if (result === TestResultValue.POSITIVE) return 'bg-emerald-600 border-emerald-700 text-white';
+      if (result === TestResultValue.NEGATIVE) return 'bg-rose-100 border-rose-300 text-rose-800';
     }
 
     // Urea
@@ -110,11 +151,38 @@ const TestTube: React.FC<TestTubeProps> = ({ type, result, onClick, gas, h2s, mo
     return 'bg-slate-100 border-slate-300 text-slate-600';
   };
 
+  // Special rendering for Chromogenic Yeast Medium (Petri dish)
+  if (type === TestType.YEAST_ID) {
+    const chromo = getChromogenicStyle(result);
+    return (
+      <div
+        onClick={onClick}
+        title={type}
+        className={`relative h-24 w-24 rounded-full border-4 flex flex-col items-center justify-center p-2 cursor-pointer transition-transform hover:scale-105 shadow-sm ring-2 ring-slate-200/80 ${chromo.plate}`}
+      >
+        <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap">
+          <span className="text-[10px] uppercase font-bold tracking-tight text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-xs border border-slate-200">
+            {getTubeLabel(type)}
+          </span>
+        </div>
+        {chromo.colorName && (
+          <span className="text-[9px] font-bold uppercase opacity-90 tracking-wide">
+            {chromo.colorName}
+          </span>
+        )}
+        <span className={`font-bold text-center leading-tight italic ${result === TestResultValue.PENDING ? 'text-lg not-italic' : 'text-[11px]'}`}>
+          {chromo.label}
+        </span>
+      </div>
+    );
+  }
+
   // Special rendering for disks
   if ([TestType.NOVOBIOCIN, TestType.OPTOCHIN, TestType.BACITRACIN].includes(type)) {
      return (
         <div 
           onClick={onClick}
+          title={type}
           className={`relative h-20 w-20 rounded-full border-4 flex flex-col items-center justify-center p-2 cursor-pointer transition-transform hover:scale-105 shadow-sm ${getColors()}`}
         >
           <span className="text-[10px] uppercase font-bold text-slate-500 mb-1">{type.substring(0, 4)}</span>
@@ -123,16 +191,29 @@ const TestTube: React.FC<TestTubeProps> = ({ type, result, onClick, gas, h2s, mo
      );
   }
 
+  const label = getTubeLabel(type);
+  const displayResult = type === TestType.GERM_TUBE
+    ? (result === TestResultValue.POSITIVE ? 'Positif (+)' : result === TestResultValue.NEGATIVE ? 'Négatif (-)' : '?')
+    : (result === TestResultValue.PENDING ? '?' : result.replace(/\(.\)/, ''));
+
   return (
     <div 
       onClick={onClick}
-      className={`relative h-24 w-16 rounded-b-2xl rounded-t-md border-2 flex flex-col items-center justify-end p-2 cursor-pointer transition-transform hover:scale-105 shadow-sm ${getColors()}`}
+      title={type}
+      className={`relative h-24 ${type === TestType.GERM_TUBE ? 'w-20' : 'w-16'} rounded-b-2xl rounded-t-md border-2 flex flex-col items-center justify-end p-2 cursor-pointer transition-transform hover:scale-105 shadow-sm ${getColors()}`}
     >
-      <div className="absolute top-[-10px] w-full text-center">
-         <span className="text-[10px] uppercase font-bold tracking-tighter text-slate-500 bg-white/80 px-1 rounded shadow-sm border border-slate-200">
-          {type.split(' ')[0]}
+      <div className="absolute top-[-10px] left-1/2 -translate-x-1/2 whitespace-nowrap">
+         <span className="text-[10px] uppercase font-bold tracking-tight text-slate-700 bg-white px-1.5 py-0.5 rounded shadow-xs border border-slate-200">
+          {label}
          </span>
       </div>
+
+      {/* Filamentation hint inside Blastèse tube */}
+      {type === TestType.GERM_TUBE && result === TestResultValue.POSITIVE && (
+        <span className="text-[9px] font-bold bg-white/25 px-1.5 py-0.5 rounded mb-1 tracking-tight">
+          C. alb.
+        </span>
+      )}
       
       {/* Visual Indicators for Gas and H2S */}
       {gas && (
@@ -153,8 +234,8 @@ const TestTube: React.FC<TestTubeProps> = ({ type, result, onClick, gas, h2s, mo
         </div>
       )}
 
-      <span className="text-xs font-bold text-center leading-tight z-10">
-        {result === TestResultValue.PENDING ? '?' : result.replace(/\(.\)/, '')}
+      <span className="text-[11px] font-bold text-center leading-tight z-10">
+        {displayResult}
       </span>
     </div>
   );
