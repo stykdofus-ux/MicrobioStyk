@@ -1,6 +1,6 @@
 import React from 'react';
 import { SampleType } from '../types';
-import { AlertCircle, CheckCircle2, XCircle, Info, Beaker, ShieldAlert, Zap } from 'lucide-react';
+import { AlertCircle, CheckCircle2, XCircle, Info, Beaker, ShieldAlert, Zap, Microscope } from 'lucide-react';
 
 interface InterpretationGuideProps {
   type: SampleType;
@@ -361,6 +361,36 @@ const InterpretationGuide: React.FC<InterpretationGuideProps> = ({ type }) => {
       case SampleType.ECBU: return renderECBU();
       case SampleType.VAGINAL: return renderVaginal();
       case SampleType.STOOL: return renderStool();
+      case SampleType.KOP: return (
+        <div className="space-y-4">
+          <div className="bg-emerald-50 border-l-4 border-emerald-500 p-4 rounded-r-lg">
+            <h4 className="font-bold text-emerald-900 mb-1 flex items-center gap-2">
+              <Microscope className="w-4 h-4" /> Examen Parasitologique des Selles (KOP / EPS)
+            </h4>
+            <p className="text-xs text-emerald-800">
+              Cibler les zones <strong>mucopurulentes ou sanglantes</strong> à l'état frais (&lt; 3 h pour les formes végétatives mobiles), puis compléter par concentration (MIF, Bailenger, sédimentation) et scotch test anal si prurit anal (oxyurose).
+            </p>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <h5 className="font-bold text-emerald-800 uppercase tracking-wider text-[11px]">Protozooses clés</h5>
+              <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                <li><strong><em>Entamoeba histolytica</em></strong> : rechercher hématophagie (différencier de <em>E. dispar</em>) — kyste à 4 noyaux.</li>
+                <li><strong><em>Giardia intestinalis</em></strong> : trophozoïte en cerf-volant (selles diarrhéiques/mousseuses) ou kyste ovalaire.</li>
+                <li><strong><em>Trichomonas intestinalis</em></strong> : flagellé mobile en eau physiologique tiède.</li>
+              </ul>
+            </div>
+            <div className="bg-white p-4 rounded-xl border border-slate-200 space-y-1.5">
+              <h5 className="font-bold text-emerald-800 uppercase tracking-wider text-[11px]">Helminthoses &amp; Indices</h5>
+              <ul className="list-disc pl-4 space-y-1 text-slate-700">
+                <li><strong><em>Enterobius vermicularis</em></strong> : diagnostic de choix par <strong>scotch test anal</strong> le matin.</li>
+                <li><strong><em>Strongyloides stercoralis</em></strong> : larves rhabditoïdes (état frais / Baermann).</li>
+                <li><strong>Cristaux de Charcot-Leyden</strong> : évoquent une parasitose ou une éosinophilie digestive.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      );
       case SampleType.BLOOD: return renderBlood();
       case SampleType.FLUID: return renderFluid();
       case SampleType.PUS_SUPERFICIAL: return renderPus('superficial');

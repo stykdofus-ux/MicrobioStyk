@@ -30,6 +30,8 @@ interface SampleData {
   tests?: TestItem[];
   vaginalExam?: any;
   ecbuExam?: any;
+  coproExam?: any;
+  kopExam?: any;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -128,6 +130,7 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
       - Leukocytes: ${v.leukocytes}
       - RBCs: ${v.redBloodCells}
       - Yeasts: ${v.yeasts}
+      - Filaments mycéliens: ${v.mycelialFilaments || 'Absent'}
       - Trichomonas: ${v.trichomonas}
     - Gram Stain / Flora:
       - Flora Type: ${v.floraType} (Nugent implication)
@@ -140,16 +143,147 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
       - BGP: ${v.bgp}
     - Mycoplasma: ${mycoplasmaText}
     - Test rapide (TROD) Chlamydia trachomatis: ${v.chlamydiaTrod?.performed ? (v.chlamydiaTrod.result === 'Positive' ? 'POSITIF' : 'NÉGATIF') : 'Non réalisé'}
+    - Conclusion saisie: ${v.conclusion && v.conclusion.trim() ? v.conclusion.trim() : 'Non renseignée'}
     `;
   }
 
   let ecbuText = '';
   const isEcbu = sample.type === 'ECBU' || (sample.type && sample.type.toLowerCase().includes('ecbu'));
   if (isEcbu && sample.ecbuExam) {
+    const e = sample.ecbuExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
     ecbuText = `
-    ECBU CYTOLOGY:
-    - Leukocytes: ${sample.ecbuExam.leukocytes || 'Not recorded'} /mm3
-    - Red Blood Cells: ${sample.ecbuExam.redBloodCells || 'Not recorded'} /mm3
+    FICHE DE PAILLASSE ECBU :
+    - Traitement en cours (précisé) : ${val(e.treatment)}
+    - Examen macroscopique :
+      * Recueil : ${val(e.collectionPlace)}
+      * Aspect : ${val(e.aspect)}
+      * Couleur : ${val(e.color)}
+      * Culot : ${val(e.sediment)}
+    - Examen chimique (bandelette urinaire) :
+      * pH : ${val(e.ph)}
+      * Albumine : ${val(e.albumin)}
+      * Glucose : ${val(e.glucose)}
+      * Corps cétoniques : ${val(e.ketones)}
+      * Protéines : ${val(e.proteins)}
+      * Nitrites : ${val(e.nitrites)}
+      * Éléments parasitaires : ${val(e.parasites)}
+    - Examen cytologique :
+      * Leucocytes : ${val(e.leukocytes)} /mm³ (norme repère <10)
+      * Hématies : ${val(e.redBloodCells)} /mm³ (norme repère <1 / <15)
+      * Cellules épithéliales : ${val(e.epithelialCells)}
+      * Levures : ${val(e.yeasts)}
+      * Cristaux : ${val(e.crystals)}
+      * Cylindres : ${val(e.cylinders)}
+      * Trichomonas vaginalis : ${val(e.trichomonas)}
+      * Autres éléments : ${val(e.otherElements)}
+    - Conclusion & Antibiogramme ECBU :
+      * Conclusion saisie : ${val(e.conclusion)}
+      * Antibiogramme / Remarques : ${val(e.antibiogramNotes)}${
+        [e.cultureStatus, e.cfuCount, e.identifiedGerm, e.sabouraudCulture].some(x => x && x.trim())
+          ? `\n      * Données culture (complément) : ${[
+              e.cultureStatus ? `Statut: ${e.cultureStatus}` : '',
+              e.cfuCount ? `Dénombrement: ${e.cfuCount}` : '',
+              e.identifiedGerm ? `Germe: ${e.identifiedGerm}` : '',
+              e.sabouraudCulture ? `Sabouraud: ${e.sabouraudCulture}` : '',
+            ].filter(Boolean).join(' | ')}`
+          : ''
+      }
+    `;
+  }
+
+  let coproText = '';
+  const isCopro = sample.type === 'Coproculture' || (sample.type && sample.type.toLowerCase().includes('copro'));
+  if (isCopro && sample.coproExam) {
+    const c = sample.coproExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    coproText = `
+    FICHE DE PAILLASSE COPROCULTURE :
+    - Examen macroscopique :
+      * Couleur : ${val(c.color)}
+      * Consistance : ${val(c.consistency)}
+    - Examen microscopique :
+      * Leucocytes : ${val(c.leukocytes)}
+      * Hématies : ${val(c.redBloodCells)}
+      * Levures : ${val(c.yeasts)}
+      * Parasites : ${val(c.parasites)}
+      * Flore digestive : ${val(c.digestiveFlora)}
+    - Remarques / Conclusion / Antibiogramme :
+      * Conclusion / Remarques saisies : ${val(c.conclusion)}
+      * Germe isolé / Antibiogramme : ${val(c.antibiogramNotes)}${
+        [c.sabouraudCulture, c.salmonellaShigellaCulture].some(x => x && x.trim())
+          ? `\n    - Culture (complément) : ${[
+              c.sabouraudCulture ? `Sabouraud: ${c.sabouraudCulture}` : '',
+              c.salmonellaShigellaCulture ? `Salmonelle-Shigelle: ${c.salmonellaShigellaCulture}` : '',
+            ].filter(Boolean).join(' | ')}`
+          : ''
+      }
+    `;
+  }
+
+  let kopText = '';
+  const isKop = sample.type === 'KOP (Parasitologie des selles)' || (sample.type && sample.type.toLowerCase().includes('kop'));
+  if (isKop && sample.kopExam) {
+    const k = sample.kopExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    const flags = (items: Array<[boolean | undefined, string]>) => {
+      const checked = items.filter(([cond]) => Boolean(cond)).map(([, label]) => label);
+      return checked.length > 0 ? checked.join(', ') : 'Aucun';
+    };
+    const foundProto = flags([
+      [k.protoEhVegetative, 'Entamoeba histolytica (forme végétative)'],
+      [k.protoEhCyst, 'Entamoeba histolytica (forme kystique)'],
+      [k.protoGiardiaVegetative, 'Giardia intestinalis (forme végétative)'],
+      [k.protoGiardiaCyst, 'Giardia intestinalis (forme kystique)'],
+      [k.protoTrichomonas, 'Trichomonas intestinalis'],
+    ]);
+    const foundHelminths = flags([
+      [k.helStrongyloidesLarvae, 'Strongyloides stercoralis (larves)'],
+      [k.helAscarisEggs, 'Ascaris lumbricoides (œufs)'],
+      [k.helAscarisAdult, 'Ascaris lumbricoides (ver adulte)'],
+      [k.helEnterobiusEggs, 'Enterobius vermicularis (œufs scotch test)'],
+      [k.helEnterobiusAdult, 'Enterobius vermicularis (ver adulte)'],
+      [k.helHookworm, 'Ankylostomose (Ancylostoma / Necator)'],
+      [k.helTrichuris, 'Trichuris trichiura'],
+      [k.helTaenia, 'Taenia saginata / T. solium'],
+      [k.helTremSchistosoma, 'Schistosoma spp.'],
+      [k.helTremFasciola, 'Fasciola hepatica'],
+      [k.helTremDicrocoelium, 'Dicrocoelium'],
+    ]);
+    kopText = `
+    FICHE DE PAILLASSE KOP / EPS (PARASITOLOGIE DES SELLES) :
+    - Pré-analytique & Contexte :
+      * Date de réception : ${val(k.receptionDate)}
+      * Type de prélèvement : ${flags([[k.sampleFresh, 'Selle fraîche'], [k.sampleFixative, 'Selle + fixateur'], [k.sampleScotchTest, 'Scotch test anal']])}
+      * Délai / Série : ${val(k.delaySeries)}
+      * Contexte clinique : ${flags([[k.contextTropical, 'Séjour tropical récent'], [k.contextImmunodep, 'Immunodépression / Corticoïdes'], [k.contextOutbreak, 'Épidémie collective'], [k.contextEosinophilia, 'Hyperéosinophilie']])}
+      * Préparation (>3j) : ${flags([[k.prepNoBarium, 'Sans baryte/charbon/laxatifs'], [k.prepLowFiber, 'Régime pauvre en fibres']])}
+      * Traitement antiparasitaire : ${val(k.antiparasiticTreatment)}
+    - Examen macroscopique :
+      * Couleur : ${val(k.color)}
+      * Consistance : ${val(k.consistency)}
+      * Mucus : ${val(k.mucus)}
+      * Parasites adultes : ${val(k.adultParasites)}
+    - Examen direct (microscopique) :
+      * Hématies : ${val(k.redBloodCells)}
+      * Leucocytes : ${val(k.leukocytes)}
+      * Cellules épithéliales : ${val(k.epithelialCells)}
+      * Levures : ${val(k.yeasts)}
+      * Flore bactérienne : ${val(k.bacterialFlora)}
+      * Éléments parasitaires : ${val(k.parasiticElements)}
+      * Cristaux de Charcot-Leyden : ${val(k.charcotLeyden)}
+      * État frais (éléments cochés) : ${flags([[k.freshAmoebaVegetative, 'Formes végétatives amibes (mobiles)'], [k.freshFlagellates, 'Flagellés (Giardia…)'], [k.freshStrongyloidesLarvae, 'Larves anguillule'], [k.freshEggs, 'Œufs'], [k.freshCysts, 'Kystes']])}
+      * Notes direct : ${val(k.directNotes)}
+    - Concentrations & Techniques :
+      * Techniques réalisées : ${flags([[k.concSedimentation, 'Sédimentation'], [k.concMIF, 'MIF'], [k.concBailenger, 'Bailenger'], [k.scotchTestDone, 'Scotch test anal']])}
+      * Remarques techniques : ${val(k.techniqueNotes)}
+    - Éléments trouvés :
+      * Aucun parasite décelé (coché) : ${k.noParasiteFound ? 'OUI' : 'Non'}
+      * Protozooses : ${foundProto}${k.protoOther?.trim() ? ` | Autre: ${k.protoOther.trim()}` : ''}
+      * Helminthoses : ${foundHelminths}${k.helOther?.trim() ? ` | Autre: ${k.helOther.trim()}` : ''}
+    - Conclusion & Remarques :
+      * Conclusion saisie : ${val(k.conclusion)}
+      * Remarques : ${val(k.remarks)}
     `;
   }
 
@@ -216,8 +350,16 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
        - Chlamydia trachomatis rapid test (TROD): if POSITIF, alert for confirmed/probable STI (recommend co-infection screening: N. gonorrhoeae, M. genitalium, T. vaginalis, HIV/syphilis, and partner treatment); if NÉGATIF in a symptomatic or high-risk context, note the lower sensitivity of antigen TROD compared to NAAT/PCR and suggest PCR confirmation.
 
     4. For Urine (ECBU):
-       - Leukocyturia/Hematuria significance.
-       - Correlation with culture.
+       - Correlate macroscopic exam (aspect/color/sediment), urine dipstick chemistry (pH, albumin, glucose, ketones, proteins, nitrites — note nitrate-reductase+ Enterobacteriaceae when nitrites are positive, parasites), cytology (leukocytes/hematuria, epithelial cells, yeasts, crystals, cylinders, Trichomonas, other elements), CFU count thresholds, Sabouraud culture, and polymorphous contamination vs true monomicrobial UTI.
+       - Take into account any recorded germe/resistance note (e.g. E. coli PHN / pénicillinase haut niveau) and antibiogram remarks.
+
+    4b. For Stool (Coproculture):
+       - Correlate macroscopic exam (color, consistency — flag bloody/glairo-sanglante/purulent stool as suggestive of invasive diarrhea) with microscopy (fecal leukocytes/RBCs for invasive vs non-invasive pattern, yeasts, parasites, balanced vs unbalanced digestive flora) and the observed culture media / Gram / biochemical results per plate.
+       - Remind to consider Campylobacter, Yersinia, or Clostridioides difficile / parasitology (EPS) when clinically relevant (especially if bloody/diarrheic stool with negative selective culture).
+
+    4c. For KOP / EPS (Parasitologie des selles):
+       - Correlate macroscopic findings (color, consistency, presence of mucus, adult parasites), direct microscopy (RBCs, leukocytes, yeasts, Charcot-Leyden crystals, fresh motile forms), concentrations performed (Sédimentation, MIF, Bailenger, Scotch test), and pre-analytical context (recent travel, immunosuppression, delay < 3 h, antiparasitic treatment).
+       - Highlight Entamoeba histolytica differentiation from non-pathogenic E. dispar when cysts/vegetative forms are reported, remind about intermittent shedding (repeat on 3 stool samples at J+2/J+3 when negative in a symptomatic context), and discuss targeted antiparasitic management considerations and hygiene/control measures (FT = 15 j).
 
     5. ANTIBIOGRAM & RESISTANCE RESEARCH (CRITICAL):
        - For Staphylococcus: Suggest testing Cefoxitin (screen for MRSA).
@@ -246,6 +388,8 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
     
     ${vaginalText}
     ${ecbuText}
+    ${coproText}
+    ${kopText}
     
     Milieux de culture observés (avec Gram et tests biochimiques propres à chaque milieu) :
     ${plateText}

@@ -73,11 +73,13 @@ const PlateBiochemBench: React.FC<PlateBiochemBenchProps> = ({
             </h3>
             {growth && (
               <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
-                growth === 'Heavy' || growth === 'Abondante'
+                growth === 'Heavy' || growth === 'Abondante' || /10[⁵⁶⁷]/.test(growth)
                   ? 'bg-red-100 text-red-700'
                   : growth === 'No Growth' || growth === 'Pas de culture'
                     ? 'bg-slate-100 text-slate-600'
-                    : 'bg-emerald-100 text-emerald-700'
+                    : /10[³⁴]/.test(growth)
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-700'
               }`}>
                 {growth}
               </span>

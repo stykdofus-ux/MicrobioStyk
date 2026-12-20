@@ -19,6 +19,7 @@ const SampleCard: React.FC<SampleCardProps> = ({ sample, onClick, isActive }) =>
         return <Bug className="w-5 h-5 text-green-600" />;
       case SampleType.FLUID: return <Syringe className="w-5 h-5 text-blue-500" />;
       case SampleType.STOOL: return <Trash2 className="w-5 h-5 text-amber-700" />;
+      case SampleType.KOP: return <Bug className="w-5 h-5 text-emerald-600" />;
       default: return <Activity className="w-5 h-5 text-teal-500" />;
     }
   };
@@ -52,7 +53,11 @@ const SampleCard: React.FC<SampleCardProps> = ({ sample, onClick, isActive }) =>
       <div className="flex items-center space-x-2 mt-3 text-xs text-slate-600 bg-slate-50 p-2 rounded">
         <Bug className="w-3 h-3" />
         <span className="truncate">
-          {sample.gramStatus === GramStatus.UNKNOWN ? 'Gram: Pending' : sample.gramStatus}
+          {sample.type === SampleType.KOP
+            ? 'Parasitologie (KOP / EPS)'
+            : sample.gramStatus === GramStatus.UNKNOWN
+              ? 'Gram: Pending'
+              : sample.gramStatus}
         </span>
       </div>
     </div>

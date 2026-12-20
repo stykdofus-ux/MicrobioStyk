@@ -1,13 +1,16 @@
 import React, { useState, useMemo } from 'react';
-import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam, SensitivityStatus, MycoplasmaAntibiogram } from '../types';
-import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIONS, FLORA_TYPE_OPTIONS, DEFAULT_VAGINAL_EXAM, DEFAULT_ECBU_EXAM, EXPECTED_BACTERIA } from '../constants';
+import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam, CoproExam, KopExam, SensitivityStatus, MycoplasmaAntibiogram } from '../types';
+import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIONS, FLORA_TYPE_OPTIONS, DEFAULT_VAGINAL_EXAM, DEFAULT_ECBU_EXAM, DEFAULT_COPRO_EXAM, DEFAULT_KOP_EXAM, EXPECTED_BACTERIA, PV_CONCLUSION_PRESETS } from '../constants';
 import { analyzeBacteriologyCase, AVAILABLE_MODELS } from '../services/geminiService';
 import { evaluateVaginalFlora, MYCOPLASMA_ANTIBIOTICS, DEFAULT_MYCOPLASMA_ANTIBIOGRAM } from '../utils/vaginalFlora';
 import IclearMycoplasmaKit from './IclearMycoplasmaKit';
+import EcbuExamPanel, { EcbuConclusionSection } from './EcbuExamPanel';
+import CoproExamPanel, { CoproConclusionSection } from './CoproExamPanel';
+import KopExamPanel, { KopConclusionSection } from './KopExamPanel';
 import PlateBiochemBench from './PlateBiochemBench';
 import InterpretationGuide from './InterpretationGuide';
 import AnalysisMarkdownView from './AnalysisMarkdownView';
-import { Plus, Trash2, Microscope, Wand2, ArrowRight, Loader2, Activity, CheckCircle2, Wind, Beaker, Droplets, Info, X, BookOpen, Pill, Cpu, Zap, Sparkles, AlertTriangle, RefreshCw, ShieldCheck, RotateCcw } from 'lucide-react';
+import { Plus, Trash2, Microscope, Wand2, ArrowRight, Loader2, Activity, CheckCircle2, Wind, Beaker, Info, X, BookOpen, Pill, Cpu, Zap, Sparkles, AlertTriangle, RefreshCw, ShieldCheck, RotateCcw } from 'lucide-react';
 
 interface WorkBenchProps {
   sample: Sample;
@@ -25,7 +28,7 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
   // Local state for forms
   const [newPlateMedia, setNewPlateMedia] = useState(MEDIA_TYPES[0]);
   const [newPlateMorph, setNewPlateMorph] = useState('');
-  const [newPlateGrowth, setNewPlateGrowth] = useState<PlateObservation['growth']>('Moderate');
+  const [newPlateGrowth, setNewPlateGrowth] = useState<PlateObservation['growth']>('Modérée');
   const [newPlateSmell, setNewPlateSmell] = useState(SMELL_OPTIONS[0]);
 
   const updateGram = (status: GramStatus) => {
@@ -56,6 +59,17 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
      }
      if (newType === SampleType.ECBU && !updated.ecbuExam) {
        updated.ecbuExam = { ...DEFAULT_ECBU_EXAM };
+     }
+     if (newType === SampleType.STOOL && !updated.coproExam) {
+       updated.coproExam = { ...DEFAULT_COPRO_EXAM };
+     }
+     if (newType === SampleType.KOP) {
+       if (!updated.kopExam) {
+         updated.kopExam = { ...DEFAULT_KOP_EXAM };
+       }
+       if (activeTab === 'biochem') {
+         setActiveTab('plates');
+       }
      }
      onUpdateSample(updated);
   };
@@ -113,6 +127,28 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
       ...sample,
       ecbuExam: {
         ...sample.ecbuExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updateCoproExam = (field: keyof CoproExam, value: string) => {
+    if (!sample.coproExam) return;
+    onUpdateSample({
+      ...sample,
+      coproExam: {
+        ...sample.coproExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updateKopExam = <K extends keyof KopExam>(field: K, value: KopExam[K]) => {
+    if (!sample.kopExam) return;
+    onUpdateSample({
+      ...sample,
+      kopExam: {
+        ...sample.kopExam,
         [field]: value
       }
     });
@@ -559,7 +595,7 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
           onClick={() => setActiveTab('plates')}
           className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'plates' ? 'border-teal-500 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
         >
-          1. {sample.type === SampleType.VAGINAL ? 'Examen Direct, Gram & Boîtes' : 'Lecture & Gram'}
+          1. {sample.type === SampleType.VAGINAL ? 'Examen Direct, Gram & Boîtes' : sample.type === SampleType.KOP ? 'Examen Macro & Direct' : 'Lecture & Gram'}
         </button>
         <button 
           onClick={() => setActiveTab('guide')}
@@ -567,17 +603,19 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
         >
           Guide d'Orientation
         </button>
-        <button 
-          onClick={() => setActiveTab('biochem')}
-          className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'biochem' ? 'border-teal-500 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
-        >
-          2. Tests Biochimiques{sample.plates.length > 0 ? ` (${sample.plates.length})` : ''}
-        </button>
+        {sample.type !== SampleType.KOP && (
+          <button 
+            onClick={() => setActiveTab('biochem')}
+            className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'biochem' ? 'border-teal-500 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+          >
+            2. Tests Biochimiques{sample.plates.length > 0 ? ` (${sample.plates.length})` : ''}
+          </button>
+        )}
         <button 
           onClick={() => setActiveTab('id')}
           className={`px-6 py-3 text-sm font-medium border-b-2 transition-colors whitespace-nowrap ${activeTab === 'id' ? 'border-teal-500 text-teal-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
         >
-          3. Identification & Résumé
+          {sample.type === SampleType.KOP ? '2. Conclusion & Résumé' : '3. Identification & Résumé'}
         </button>
       </div>
 
@@ -590,33 +628,26 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
             
             {/* ECBU SPECIFIC EXAM */}
             {sample.type === SampleType.ECBU && sample.ecbuExam && (
-              <div className="bg-yellow-50 p-5 rounded-xl border border-yellow-200 shadow-sm animate-in fade-in slide-in-from-top-4">
-                 <h3 className="font-semibold text-yellow-800 mb-4 flex items-center gap-2">
-                  <Droplets className="w-5 h-5" /> Cytologie Urinaire (ECBU)
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-bold text-slate-700">Leucocytes / mm³</label>
-                    <input 
-                      type="text" 
-                      placeholder="ex: 10000 or >10⁴"
-                      value={sample.ecbuExam.leukocytes}
-                      onChange={(e) => updateECBUExam('leukocytes', e.target.value)}
-                      className="p-2 rounded border border-yellow-300 text-sm focus:ring-2 focus:ring-yellow-500 outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <label className="text-sm font-bold text-slate-700">Hématies (RBC) / mm³</label>
-                    <input 
-                      type="text" 
-                      placeholder="ex: 5000"
-                      value={sample.ecbuExam.redBloodCells}
-                      onChange={(e) => updateECBUExam('redBloodCells', e.target.value)}
-                      className="p-2 rounded border border-yellow-300 text-sm focus:ring-2 focus:ring-yellow-500 outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
+              <EcbuExamPanel
+                ecbuExam={sample.ecbuExam}
+                onChange={updateECBUExam}
+              />
+            )}
+
+            {/* COPROCULTURE SPECIFIC EXAM */}
+            {sample.type === SampleType.STOOL && sample.coproExam && (
+              <CoproExamPanel
+                coproExam={sample.coproExam}
+                onChange={updateCoproExam}
+              />
+            )}
+
+            {/* KOP / EPS SPECIFIC EXAM */}
+            {sample.type === SampleType.KOP && sample.kopExam && (
+              <KopExamPanel
+                kopExam={sample.kopExam}
+                onChange={updateKopExam}
+              />
             )}
 
             {/* VAGINAL SPECIFIC EXAM */}
@@ -629,11 +660,12 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                 {/* Direct Exam Section */}
                 <div className="mb-6">
                   <h4 className="text-xs font-bold uppercase tracking-wider text-pink-600 mb-3 border-b border-pink-200 pb-1">Examen Direct (Fresh)</h4>
-                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3">
+                  <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                     {renderQuantitySelect('C. Épithéliales', 'epithelialCells')}
                     {renderQuantitySelect('Leucocytes', 'leukocytes')}
                     {renderQuantitySelect('Hématies', 'redBloodCells')}
                     {renderQuantitySelect('Levures', 'yeasts', true)}
+                    {renderQuantitySelect('Filaments mycéliens', 'mycelialFilaments', true)}
                     {renderQuantitySelect('T. vaginalis', 'trichomonas', true)}
                   </div>
                 </div>
@@ -917,8 +949,8 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
               </div>
             )}
 
-            {/* Fallback global Gram only when no culture medium has been added yet */}
-            {sample.plates.length === 0 && (
+            {/* Fallback global Gram only when no culture medium has been added yet (not applicable to KOP) */}
+            {sample.type !== SampleType.KOP && sample.plates.length === 0 && (
               <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h3 className="font-semibold text-slate-800 flex items-center gap-2">
@@ -948,7 +980,8 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
               </div>
             )}
 
-            {/* Plate List with Per-Medium Gram Stain Underneath Each Plate */}
+            {/* Plate List with Per-Medium Gram Stain Underneath Each Plate (not applicable to KOP) */}
+            {sample.type !== SampleType.KOP && (
             <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h3 className="font-semibold text-slate-800 flex items-center gap-2">
@@ -976,11 +1009,13 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                             </span>
                             <span className="font-bold text-slate-800">{plate.media}</span>
                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                              plate.growth === 'Heavy' || (plate.growth as string) === 'Abondante'
+                              plate.growth === 'Heavy' || plate.growth === 'Abondante' || /10[⁵⁶⁷]/.test(plate.growth)
                                 ? 'bg-red-100 text-red-700'
-                                : (plate.growth as string) === 'Pas de culture' || plate.growth === 'No Growth'
+                                : plate.growth === 'Pas de culture' || plate.growth === 'No Growth'
                                   ? 'bg-slate-200 text-slate-700'
-                                  : 'bg-green-100 text-green-700'
+                                  : /10[³⁴]/.test(plate.growth)
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-green-100 text-green-700'
                             }`}>{plate.growth}</span>
                             {plate.smell && plate.smell !== 'Not Recorded' && plate.smell !== 'None / Neutral' && (
                               <span className="text-xs px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 flex items-center gap-1">
@@ -1069,10 +1104,19 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                   </select>
                   <select
                     value={newPlateGrowth}
-                    onChange={(e) => setNewPlateGrowth(e.target.value as any)}
-                    className="p-2 rounded border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none"
+                    onChange={(e) => setNewPlateGrowth(e.target.value)}
+                    className="p-2 rounded border border-slate-300 text-sm focus:ring-2 focus:ring-teal-500 outline-none bg-white"
                   >
-                    {['Pas de culture', 'Rare', 'Modérée', 'Abondante'].map(g => <option key={g} value={g}>{g}</option>)}
+                    <optgroup label="Croissance qualitative">
+                      {['Pas de culture', 'Rare', 'Modérée', 'Abondante'].map(g => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Dénombrement (UFC/mL)">
+                      {['10² UFC/mL', '10³ UFC/mL', '10⁴ UFC/mL', '10⁵ UFC/mL', '10⁶ UFC/mL', '10⁷ UFC/mL'].map(g => (
+                        <option key={g} value={g}>{g}</option>
+                      ))}
+                    </optgroup>
                   </select>
                   <select
                     value={newPlateSmell}
@@ -1096,13 +1140,14 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                 </button>
               </div>
             </div>
+            )}
             
             <div className="flex justify-end">
               <button 
-                onClick={() => setActiveTab('biochem')}
+                onClick={() => setActiveTab(sample.type === SampleType.KOP ? 'id' : 'biochem')}
                 className="flex items-center gap-2 bg-slate-800 text-white px-6 py-2 rounded-lg hover:bg-slate-700"
               >
-                Passer aux Tests <ArrowRight className="w-4 h-4" />
+                {sample.type === SampleType.KOP ? 'Passer à la Conclusion' : 'Passer aux Tests'} <ArrowRight className="w-4 h-4" />
               </button>
             </div>
           </div>
@@ -1418,12 +1463,70 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                </div>
             </div>
 
+            {sample.type === SampleType.ECBU && sample.ecbuExam && (
+              <EcbuConclusionSection
+                ecbuExam={sample.ecbuExam}
+                onChange={updateECBUExam}
+              />
+            )}
+
+            {sample.type === SampleType.VAGINAL && sample.vaginalExam && (
+              <div className="bg-white rounded-xl border border-pink-200 p-4 shadow-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-pink-100 pb-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-pink-800 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-pink-600" /> Conclusion (PV)
+                  </h4>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      if (e.target.value) updateVaginalExam('conclusion', e.target.value);
+                    }}
+                    className="text-[11px] font-medium px-2.5 py-1 rounded-lg border border-pink-300 bg-pink-50 text-pink-900 outline-none cursor-pointer max-w-xs"
+                  >
+                    <option value="">+ Choisir une conclusion…</option>
+                    {PV_CONCLUSION_PRESETS.map((preset, i) => (
+                      <option key={i} value={preset}>
+                        {preset.length > 62 ? `${preset.slice(0, 62)}…` : preset}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-slate-700">
+                    Conclusion <span className="text-[10px] font-normal text-slate-400">(modifiable)</span>
+                  </label>
+                  <textarea
+                    rows={3}
+                    placeholder="Choisir une conclusion type ci-dessus ou saisir une conclusion personnalisée..."
+                    value={sample.vaginalExam.conclusion || ''}
+                    onChange={(e) => updateVaginalExam('conclusion', e.target.value)}
+                    className="w-full p-2.5 rounded-lg border border-pink-200 text-xs outline-none focus:ring-2 focus:ring-pink-400 resize-y"
+                  />
+                </div>
+              </div>
+            )}
+
+            {sample.type === SampleType.STOOL && sample.coproExam && (
+              <CoproConclusionSection
+                coproExam={sample.coproExam}
+                onChange={updateCoproExam}
+              />
+            )}
+
+            {sample.type === SampleType.KOP && sample.kopExam && (
+              <KopConclusionSection
+                kopExam={sample.kopExam}
+                onChange={updateKopExam}
+              />
+            )}
+
              <div className="flex justify-start">
               <button 
-                onClick={() => setActiveTab('biochem')}
+                onClick={() => setActiveTab(sample.type === SampleType.KOP ? 'plates' : 'biochem')}
                 className="text-slate-500 hover:text-slate-800 text-sm font-medium"
               >
-                Retour aux Tests
+                {sample.type === SampleType.KOP ? "Retour à l'examen KOP" : 'Retour aux Tests'}
               </button>
             </div>
           </div>

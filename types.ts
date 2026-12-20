@@ -6,6 +6,7 @@ export enum SampleType {
   BLOOD = 'Hémoculture',
   FLUID = 'Liquide de Ponction (LCR, Pleural...)',
   STOOL = 'Coproculture',
+  KOP = 'KOP (Parasitologie des selles)',
   OTHER = 'Autre'
 }
 
@@ -55,6 +56,7 @@ export interface VaginalExam {
   redBloodCells: Quantity;
   yeasts: Quantity;
   trichomonas: Quantity;
+  mycelialFilaments?: Quantity;
   
   // Gram / Flora
   floraType: 'Type 1' | 'Type 2' | 'Type 3' | 'Type 4';
@@ -82,11 +84,140 @@ export interface VaginalExam {
     performed: boolean;
     result: 'Negative' | 'Positive';
   };
+
+  // Conclusion (PV)
+  conclusion?: string;
 }
 
 export interface ECBUExam {
-  leukocytes: string; // Count per mm3
-  redBloodCells: string; // Count per mm3
+  // Traitement
+  treatment?: string;
+
+  // Examen macroscopique
+  collectionPlace?: string; // Externe / Hors laboratoire / In Situ / Laboratoire
+  aspect?: string;          // Clair / Hématique / Louche / Légèrement trouble / Trouble / Foncé
+  color?: string;           // Hématique / Jaune / Jaune blanchâtre / Jaune citrin / Jaune foncé / Jaune pâle
+  sediment?: string;        // Culot : Absent / Faible / Important / Moyen / Peu abondant
+
+  // Examen chimique (Bandelette urinaire)
+  ph?: string;              // 5 / 5,5 / 6 / 6,5 / 7 / 7,5
+  albumin?: string;         // Négatif / Traces / Positif + / Positif ++ / Positif +++
+  glucose?: string;         // Négatif / Traces / Positif + / Positif ++ / Positif +++
+  ketones?: string;         // Négatif / Traces / Positif + / Positif ++ / Positif +++
+  proteins?: string;        // Négatif / Traces / Positif + / Positif ++ / Positif +++
+  nitrites?: string;        // Négatif / Positif
+  parasites?: string;       // Absence / Néant / Positif / Traces
+
+  // Examen cytologique
+  leukocytes: string;       // élément /mm³ (<10)
+  redBloodCells: string;    // élément /mm³ (<1 / <15)
+  epithelialCells?: string; // Absence / Rares / Quelques / Assez nombreuses / Nombreuses
+  yeasts?: string;          // Absence / Rares / Quelques bourgeonnantes / Présence / Nombreuses bourgeonnantes
+  crystals?: string;        // Cristaux
+  cylinders?: string;       // Cylindres
+  trichomonas?: string;     // Absence / Présence
+  otherElements?: string;   // Autres (ex. œufs d'Enterobius vermicularis)
+
+  // Culture & Conclusion
+  cultureStatus?: string;    // En cours / Négative / Stérile / Positive / Polymorphe...
+  identifiedGerm?: string;   // Identification du germe
+  cfuCount?: string;         // Dénombrement (10³ à 10⁷ UFC/mL)
+  sabouraudCulture?: string; // En cours / Négative / Stérile / Candida albicans / Candida non albicans
+  conclusion?: string;       // Conclusion ECBU
+  antibiogramNotes?: string; // Antibiogramme (préciser germe / ATB choisi) & remarques
+}
+
+export interface CoproExam {
+  // Examen macroscopique
+  color?: string;                    // Brunâtre / Marron / Marron clair / Marron foncé / Sanglant / Verdâtre
+  consistency?: string;              // Diarrhéique / Glairo-sanglante / Hématique / Molle / Moulée / Purulente
+
+  // Examen microscopique
+  leukocytes?: string;               // Absence / Nombreux / Nombreux altérés / Quelques / Rares
+  redBloodCells?: string;            // Absence / Assez nombreuses / Nombreuses / Nombreuses altérées / Présence / Quelques
+  yeasts?: string;                   // Absence / Nombreuses / Néant / Présence / Quelques / Rares
+  parasites?: string;                // Absence / Présence
+  digestiveFlora?: string;           // Déséquilibrée / Équilibrée
+
+  // Culture
+  sabouraudCulture?: string;         // Candida albicans / Levures non Candida albicans / Négative / Présence de levures / Stérile
+  salmonellaShigellaCulture?: string;// Absence de germes entéropathogènes (ou précision si colonies suspectes)
+
+  // Remarques / Germe isolé / Antibiogramme
+  conclusion?: string;
+  antibiogramNotes?: string;
+}
+
+export interface KopExam {
+  // Pré-analytique & Renseignements (EPS)
+  receptionDate?: string;
+  sampleFresh?: boolean;
+  sampleFixative?: boolean;
+  sampleScotchTest?: boolean;
+  delaySeries?: string;              // < 3 h / 1er / 2e / 3e / Contrôle post-TT (15j)
+  contextTropical?: boolean;
+  contextImmunodep?: boolean;
+  contextOutbreak?: boolean;
+  contextEosinophilia?: boolean;
+  prepNoBarium?: boolean;
+  prepLowFiber?: boolean;
+  antiparasiticTreatment?: string;   // Non / Oui + précision
+
+  // Examen macroscopique (Mucus déplacé ici, sans éléments non fécaux)
+  color?: string;                    // Brunâtre / Jaune chamois / Marron clair / Marron foncé / Rougeâtre
+  consistency?: string;              // Diarrhéique / Glairo-sanglante / Liquide / Molle / Moulée / Mousseuse / Pâteuse / Semi-diarrhéique
+  mucus?: string;                    // Absence / Néant / Présence
+  adultParasites?: string;           // Absence / Néant / Présence / Kystes de Giardia intestinalis / Vers adultes / Anneau(x) Taenia
+
+  // Examen direct (microscopique)
+  redBloodCells?: string;            // Absence / Assez nombreuses / Nombreuses / Présence / Quelques / Rares
+  leukocytes?: string;               // Absence / Nombreux / Nombreux altérés / Quelques / Rares
+  epithelialCells?: string;          // Absence / Présence
+  yeasts?: string;                   // Absence / Nombreuses / Néant / Présence à l'examen direct / Quelques / Rares
+  bacterialFlora?: string;           // Absence / Néant / Présence
+  parasiticElements?: string;        // Absence / Néant / Positif / Traces
+  charcotLeyden?: string;            // Absence / Présence
+  freshAmoebaVegetative?: boolean;
+  freshFlagellates?: boolean;
+  freshStrongyloidesLarvae?: boolean;
+  freshEggs?: boolean;
+  freshCysts?: boolean;
+  directNotes?: string;
+  readingTime?: string;
+
+  // Concentrations & Techniques complémentaires
+  concSedimentation?: boolean;
+  concMIF?: boolean;
+  concBailenger?: boolean;
+  scotchTestDone?: boolean;
+  techniqueNotes?: string;
+
+  // Éléments trouvés — Protozooses
+  protoEhVegetative?: boolean;
+  protoEhCyst?: boolean;
+  protoGiardiaVegetative?: boolean;
+  protoGiardiaCyst?: boolean;
+  protoTrichomonas?: boolean;
+  protoOther?: string;
+
+  // Éléments trouvés — Helminthoses
+  helStrongyloidesLarvae?: boolean;
+  helAscarisEggs?: boolean;
+  helAscarisAdult?: boolean;
+  helEnterobiusEggs?: boolean;
+  helEnterobiusAdult?: boolean;
+  helHookworm?: boolean;
+  helTrichuris?: boolean;
+  helTaenia?: boolean;
+  helTremSchistosoma?: boolean;
+  helTremFasciola?: boolean;
+  helTremDicrocoelium?: boolean;
+  helOther?: string;
+  noParasiteFound?: boolean;
+
+  // Conclusion & Remarques
+  conclusion?: string;
+  remarks?: string;
 }
 
 export enum TestType {
@@ -151,7 +282,7 @@ export interface PlateObservation {
   id: string;
   media: string; // e.g. "Blood Agar", "MacConkey"
   morphology: string; // e.g. "S-type, creamy, beta-hemolysis"
-  growth: 'No Growth' | 'Scanty' | 'Moderate' | 'Heavy';
+  growth: string; // e.g. 'Pas de culture', 'Rare', 'Modérée', 'Abondante', '10⁵ UFC/mL', etc.
   smell?: string; // e.g. "Grape-like", "Putrid"
   imageUrl?: string;
   gramStatus?: GramStatus; // Coloration de Gram propre à ce milieu de culture
@@ -167,6 +298,8 @@ export interface Sample {
   underAntibiotics?: boolean;
   vaginalExam?: VaginalExam;
   ecbuExam?: ECBUExam;
+  coproExam?: CoproExam;
+  kopExam?: KopExam;
   plates: PlateObservation[];
   tests: TestEntry[];
   aiAnalysis?: string;

@@ -1,4 +1,4 @@
-import { SampleType, GramStatus, TestType, TestResultValue, Quantity, VaginalExam, ECBUExam } from './types';
+import { SampleType, GramStatus, TestType, TestResultValue, Quantity, VaginalExam, ECBUExam, CoproExam, KopExam } from './types';
 
 export const MEDIA_TYPES = [
   'Blood Agar',
@@ -10,6 +10,7 @@ export const MEDIA_TYPES = [
   'Mannitol Salt Agar',
   'Sabouraud Dextrose Agar',
   'Hektoen Enteric Agar',
+  'Salmonella-Shigella (SS) Agar',
   'Mueller-Hinton',
   'Gardnerella Agar'
 ];
@@ -45,6 +46,7 @@ export const DEFAULT_VAGINAL_EXAM: VaginalExam = {
   redBloodCells: Quantity.ABSENT,
   yeasts: Quantity.ABSENT,
   trichomonas: Quantity.ABSENT,
+  mycelialFilaments: Quantity.ABSENT,
   floraType: 'Type 1',
   floraAuto: true,
   doderlein: Quantity.MANY,
@@ -76,12 +78,119 @@ export const DEFAULT_VAGINAL_EXAM: VaginalExam = {
   chlamydiaTrod: {
     performed: false,
     result: 'Negative',
-  }
+  },
+  conclusion: '',
 };
 
+export const PV_CONCLUSION_PRESETS: string[] = [
+  "Absence de germes pathogènes",
+  "Examen cytobactériologique en faveur d'une mycose vaginale à Candida albicans. Résultats à confronter aux données cliniques.",
+  "Examen cytobactériologique en faveur d'une vaginite bactérienne à Escherichia coli.",
+  "Examen cytobactériologique en faveur d'une vaginite à Trichomonas vaginalis.",
+  "Examen cytobactériologique en faveur d'une vaginose bactérienne. Résultats à confronter aux données cliniques.",
+  "Examen cytobactériologique en faveur d'une vaginose à Gardnerella vaginalis (présence de clue cells) associée à une mycose vaginale à Candida albicans. Résultats à confronter aux données cliniques.",
+];
+
 export const DEFAULT_ECBU_EXAM: ECBUExam = {
+  treatment: '',
+  collectionPlace: '',
+  aspect: '',
+  color: '',
+  sediment: '',
+  ph: '',
+  albumin: '',
+  glucose: '',
+  ketones: '',
+  proteins: '',
+  nitrites: '',
+  parasites: '',
   leukocytes: '',
-  redBloodCells: ''
+  redBloodCells: '',
+  epithelialCells: '',
+  yeasts: '',
+  crystals: '',
+  cylinders: '',
+  trichomonas: '',
+  otherElements: '',
+  cultureStatus: '',
+  identifiedGerm: '',
+  cfuCount: '',
+  sabouraudCulture: '',
+  conclusion: '',
+  antibiogramNotes: '',
+};
+
+export const DEFAULT_COPRO_EXAM: CoproExam = {
+  color: '',
+  consistency: '',
+  leukocytes: '',
+  redBloodCells: '',
+  yeasts: '',
+  parasites: '',
+  digestiveFlora: '',
+  sabouraudCulture: '',
+  salmonellaShigellaCulture: '',
+  conclusion: '',
+  antibiogramNotes: '',
+};
+
+export const DEFAULT_KOP_EXAM: KopExam = {
+  receptionDate: '',
+  sampleFresh: true,
+  sampleFixative: false,
+  sampleScotchTest: false,
+  delaySeries: '',
+  contextTropical: false,
+  contextImmunodep: false,
+  contextOutbreak: false,
+  contextEosinophilia: false,
+  prepNoBarium: false,
+  prepLowFiber: false,
+  antiparasiticTreatment: '',
+  color: '',
+  consistency: '',
+  mucus: '',
+  adultParasites: '',
+  redBloodCells: '',
+  leukocytes: '',
+  epithelialCells: '',
+  yeasts: '',
+  bacterialFlora: '',
+  parasiticElements: '',
+  charcotLeyden: '',
+  freshAmoebaVegetative: false,
+  freshFlagellates: false,
+  freshStrongyloidesLarvae: false,
+  freshEggs: false,
+  freshCysts: false,
+  directNotes: '',
+  readingTime: '',
+  concSedimentation: false,
+  concMIF: false,
+  concBailenger: false,
+  scotchTestDone: false,
+  techniqueNotes: '',
+  protoEhVegetative: false,
+  protoEhCyst: false,
+  protoGiardiaVegetative: false,
+  protoGiardiaCyst: false,
+  protoTrichomonas: false,
+  protoOther: '',
+  helStrongyloidesLarvae: false,
+  helAscarisEggs: false,
+  helAscarisAdult: false,
+  helEnterobiusEggs: false,
+  helEnterobiusAdult: false,
+  helHookworm: false,
+  helTrichuris: false,
+  helTaenia: false,
+  helTremSchistosoma: false,
+  helTremFasciola: false,
+  helTremDicrocoelium: false,
+  helOther: '',
+  noParasiteFound: false,
+  conclusion: '',
+  remarks: '',
 };
 
 export const INITIAL_TESTS_GNB = [
@@ -143,6 +252,7 @@ export const EXPECTED_BACTERIA: Record<SampleType, string[]> = {
   [SampleType.BLOOD]: ['Staphylococcus aureus', 'Escherichia coli', 'Staphylococcus à coagulase négative', 'Klebsiella sp.', 'Candida sp.'],
   [SampleType.FLUID]: ['Streptococcus pneumoniae', 'Neisseria meningitidis', 'Haemophilus influenzae', 'Staphylococcus aureus'],
   [SampleType.STOOL]: ['Salmonella sp.', 'Shigella sp.', 'Campylobacter sp.', 'Yersinia enterocolitica', 'Escherichia coli (EHEC/ETEC)'],
+  [SampleType.KOP]: ['Entamoeba histolytica', 'Giardia intestinalis', 'Trichomonas intestinalis', 'Ascaris lumbricoides', 'Enterobius vermicularis', 'Strongyloides stercoralis', 'Taenia sp.'],
   [SampleType.OTHER]: ['Dépend du site de prélèvement']
 };
 
