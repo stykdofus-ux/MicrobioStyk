@@ -1,10 +1,10 @@
 export enum SampleType {
   ECBU = 'ECBU',
   VAGINAL = 'Prélèvement Vaginal',
-  PUS_DEEP = 'Pus Profond',
-  PUS_SUPERFICIAL = 'Pus Superficiel',
+  PUS_FLUID = 'Pus & Liquides de Ponction',
   BLOOD = 'Hémoculture',
-  FLUID = 'Liquide de Ponction (LCR, Pleural...)',
+  LCR = 'LCR (Liquide Céphalo-Rachidien)',
+  THROAT = 'Gorge (Rhinopharyngé)',
   STOOL = 'Coproculture',
   KOP = 'KOP (Parasitologie des selles)',
   OTHER = 'Autre'
@@ -220,6 +220,99 @@ export interface KopExam {
   remarks?: string;
 }
 
+export interface PusExam {
+  // Nature du prélèvement
+  nature?: string;              // Écoulement mamelonnaire / Liquide de ponction / Pus / Pus "Pustule" / Pus profond / Prélèvement profond + Vis
+
+  // Examen microscopique — État frais
+  leukocytes?: string;          // Absence / Peu nombreux / Rares / Quelques / Assez nombreux / Nombreux
+  neutrophilsPct?: string;      // Polynucléaires neutrophiles (%) (fac.)
+  lymphocytesPct?: string;      // Lymphocytes (%) (fac.)
+  redBloodCells?: string;       // Absence / Peu nombreuses / Rares / Quelques / Assez nombreuses / Nombreuses
+  yeasts?: string;              // Absence / Négatif / Assez nombreuses/Chp / ... / Nombreuses/Chp souvent bourgeonnantes
+  mycelialFilaments?: string;   // Absence / Absents / Assez nombreux/Chp / ... / Nombreux intacts souvent en amas (fac.)
+  otherElements?: string;       // Autres
+
+  // Coloration de Gram directe
+  gramEcb20?: string;           // ECB[20] (fac.) — aspect inflammatoire / frottis
+  gramEcb120?: string;          // ECB[120] — absence de germes / flore polymorphe / cocci Gram+ en amas
+
+  // Identification, Conclusion & Antibiogramme (onglet 3)
+  identifiedGerm?: string;      // Identification du germe (fac.)
+  conclusion?: string;          // Conclusion
+  ecb200?: string;              // ECB[200] (fac.)
+  antibiogramNotes?: string;    // Remarques / Germe isolé / Antibiogramme
+}
+
+export interface HemocultureExam {
+  // Examen macroscopique
+  aspect?: string;              // Limpide / Trouble
+  turbidity?: string;           // Absence / Normale / Présence
+  hemolysis?: string;           // Absence / Présence
+  coagulum?: string;            // Absence / Présence
+
+  // Examen microscopique — État frais
+  leukocytes?: string;          // Absence / Néant / Présence
+  germs?: string;               // Absence / Néant / Présence
+  otherElements?: string;       // Autres (fac.)
+
+  // Coloration de Gram directe
+  gramHemoc140?: string;        // HEMOC[140] — aspect du frottis
+  gramHemoc150?: string;        // HEMOC[150] — germes observés
+
+  // Résultat, Conclusion & Antibiogramme (onglet 3)
+  result?: string;              // ex : Culture NÉGATIVE après 7 jours d'incubation à 37 °C
+  hemoc170?: string;            // HEMOC[170]
+  conclusion?: string;          // Conclusion (fac.)
+  antibiogramNotes?: string;    // Remarques / Germe isolé / Antibiogramme
+}
+
+export interface LcrExam {
+  // Examen macroscopique
+  aspect?: string;              // Clair / Clair "Eau de roche" / Louche / Trouble
+
+  // Cytologie
+  leukocytes?: string;          // /mm³
+  neutrophilsPct?: string;      // Polynucléaires (%)
+  lymphocytesPct?: string;      // Lymphocytes (%)
+  monocytesPct?: string;        // Monocytes (%)
+  redBloodCells?: string;       // Hématies (/mm³)
+
+  // Chimie
+  glucose?: string;             // g/L
+  glucoseInterpretation?: string; // Ligne Interprétations
+  proteins?: string;            // g/L
+  chloride?: string;            // mmol/L
+
+  // Bactériologie — Coloration de Gram directe
+  gramAspect?: string;          // Coloration de Gram (aspect du frottis)
+  gramLcr170?: string;          // LCR[170] (germes observés)
+
+  // Conclusion & Antibiogramme (onglet 3)
+  result?: string;              // En cours.. / Stérile après 48 h d'incubation à 37 °C
+  conclusion?: string;
+  antibiogramNotes?: string;    // Remarques / Germe isolé / Antibiogramme
+}
+
+export interface RhinopharyngeExam {
+  // Nature du prélèvement
+  nature?: string;              // Bouche / Face interne des joues / Gorge / Langue / Nez
+
+  // État frais
+  redBloodCells?: string;       // Absence / Rares / Quelques / Nombreuses
+  leukocytes?: string;          // Absence / Rares / Quelques / Nombreux
+  epithelialCells?: string;     // Absence / Rares / Quelques / Nombreuses
+
+  // Coloration de Gram directe
+  gramAspect?: string;          // Frottis assez inflammatoire... / Frottis non inflammatoire
+  gramGerms?: string;           // Absence de germes visibles / Cocci Gram+ en chaînettes
+
+  // Sérogroupage, Conclusion & Antibiogramme (onglet 3)
+  lancefield?: string;          // Sérogroupage de Lancefield (fac.) — Groupe A / Groupe B / ...
+  conclusion?: string;
+  antibiogramNotes?: string;    // Remarques / Germe isolé / Antibiogramme
+}
+
 export enum TestType {
   CATALASE = 'Catalase',
   COAGULASE = 'Coagulase',
@@ -300,6 +393,10 @@ export interface Sample {
   ecbuExam?: ECBUExam;
   coproExam?: CoproExam;
   kopExam?: KopExam;
+  pusExam?: PusExam;
+  hemocultureExam?: HemocultureExam;
+  lcrExam?: LcrExam;
+  rhinopharyngeExam?: RhinopharyngeExam;
   plates: PlateObservation[];
   tests: TestEntry[];
   aiAnalysis?: string;

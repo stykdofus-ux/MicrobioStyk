@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   AlertTriangle,
-  FileText,
   Eye,
   Microscope,
   FlaskConical,
@@ -190,24 +189,6 @@ const KopExamPanel: React.FC<KopExamPanelProps> = ({ kopExam, onChange }) => {
           </span>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <a
-            href="/assets/aistudio/Fiche_Paillasse_KOP_84f2e02e.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors"
-            title="Ouvrir la fiche de paillasse KOP (PDF)"
-          >
-            <FileText className="w-3.5 h-3.5" /> Fiche KOP
-          </a>
-          <a
-            href="/assets/aistudio/Fiche_paillasse_KOP_EPS_GHALIMLAB_fddb97b8.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors"
-            title="Ouvrir la fiche de paillasse EPS (PDF)"
-          >
-            <FileText className="w-3.5 h-3.5" /> Fiche EPS
-          </a>
           <button
             type="button"
             onClick={() => setShowMoreSections(prev => !prev)}

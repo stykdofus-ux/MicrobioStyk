@@ -32,6 +32,10 @@ interface SampleData {
   ecbuExam?: any;
   coproExam?: any;
   kopExam?: any;
+  pusExam?: any;
+  hemocultureExam?: any;
+  lcrExam?: any;
+  rhinopharyngeExam?: any;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -287,6 +291,121 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
     `;
   }
 
+  let pusText = '';
+  const isPus =
+    sample.type === 'Pus & Liquides de Ponction' ||
+    sample.type === 'Pus Profond' ||
+    sample.type === 'Pus Superficiel' ||
+    Boolean(sample.type && /pus|ponction/i.test(sample.type));
+  if (isPus && sample.pusExam) {
+    const p = sample.pusExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    pusText = `
+    FICHE DE PAILLASSE PUS & LIQUIDES DE PONCTION (${sample.type}) :
+    - Nature du prélèvement : ${val(p.nature)}
+    - Examen microscopique — État frais :
+      * Leucocytes : ${val(p.leukocytes)}
+      * Polynucléaires neutrophiles : ${p.neutrophilsPct?.trim() ? `${p.neutrophilsPct.trim()} %` : 'Non renseigné'}
+      * Lymphocytes : ${p.lymphocytesPct?.trim() ? `${p.lymphocytesPct.trim()} %` : 'Non renseigné'}
+      * Hématies : ${val(p.redBloodCells)}
+      * Levures : ${val(p.yeasts)}
+      * Filaments mycéliens : ${val(p.mycelialFilaments)}
+      * Autres éléments : ${val(p.otherElements)}
+    - Coloration de Gram directe :
+      * Aspect du frottis : ${val(p.gramEcb20)}
+      * Flore / germes observés : ${val(p.gramEcb120)}
+    - Identification, Conclusion & Antibiogramme :
+      * Identification du germe : ${val(p.identifiedGerm)}
+      * Conclusion saisie : ${val(p.conclusion)}
+      * Commentaire / Interprétation : ${val(p.ecb200)}
+      * Remarques / Germe isolé / Antibiogramme : ${val(p.antibiogramNotes)}
+    `;
+  }
+
+  let hemocultureText = '';
+  const isBlood =
+    sample.type === 'Hémoculture' ||
+    Boolean(sample.type && /hémoc|hemoc|blood/i.test(sample.type));
+  if (isBlood && sample.hemocultureExam) {
+    const h = sample.hemocultureExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    hemocultureText = `
+    FICHE DE PAILLASSE HÉMOCULTURE (AÉROBIE–ANAÉROBIE) :
+    - Examen macroscopique :
+      * Aspect : ${val(h.aspect)}
+      * Turbidité : ${val(h.turbidity)}
+      * Hémolyse : ${val(h.hemolysis)}
+      * Coagulum : ${val(h.coagulum)}
+    - Examen microscopique — État frais :
+      * Leucocytes : ${val(h.leukocytes)}
+      * Germes : ${val(h.germs)}
+      * Autres : ${val(h.otherElements)}
+    - Coloration de Gram directe :
+      * Aspect du frottis : ${val(h.gramHemoc140)}
+      * Germes observés : ${val(h.gramHemoc150)}
+    - Résultat, Conclusion & Antibiogramme :
+      * Résultat : ${val(h.result)}
+      * Commentaire / Interprétation : ${val(h.hemoc170)}
+      * Conclusion : ${val(h.conclusion)}
+      * Remarques / Germe isolé / Antibiogramme : ${val(h.antibiogramNotes)}
+    `;
+  }
+
+  let lcrText = '';
+  const isLcr =
+    sample.type === 'LCR (Liquide Céphalo-Rachidien)' ||
+    Boolean(sample.type && /lcr|céphalo/i.test(sample.type));
+  if (isLcr && sample.lcrExam) {
+    const l = sample.lcrExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    lcrText = `
+    FICHE DE PAILLASSE LCR (LIQUIDE CÉPHALO-RACHIDIEN) :
+    - Aspect macroscopique : ${val(l.aspect)}
+    - Cytologie :
+      * Leucocytes : ${val(l.leukocytes)} /mm³
+      * Polynucléaires : ${l.neutrophilsPct?.trim() ? `${l.neutrophilsPct.trim()} %` : 'Non renseigné'}
+      * Lymphocytes : ${l.lymphocytesPct?.trim() ? `${l.lymphocytesPct.trim()} %` : 'Non renseigné'}
+      * Monocytes : ${l.monocytesPct?.trim() ? `${l.monocytesPct.trim()} %` : 'Non renseigné'}
+      * Hématies : ${val(l.redBloodCells)} /mm³
+    - Chimie :
+      * Glucose (glycorachie) : ${l.glucose?.trim() ? `${l.glucose.trim()} g/L` : 'Non renseigné'}
+      * Ligne interprétations : ${val(l.glucoseInterpretation)}
+      * Protéines (protéinorachie) : ${l.proteins?.trim() ? `${l.proteins.trim()} g/L` : 'Non renseigné'}
+      * Chlorure (chlorurorachie) : ${l.chloride?.trim() ? `${l.chloride.trim()} mmol/L` : 'Non renseigné'}
+    - Bactériologie — Coloration de Gram directe :
+      * Aspect du frottis : ${val(l.gramAspect)}
+      * Germes observés : ${val(l.gramLcr170)}
+    - Résultat, Conclusion & Antibiogramme :
+      * Résultat culture : ${val(l.result)}
+      * Conclusion saisie : ${val(l.conclusion)}
+      * Remarques / Germe isolé / Antibiogramme : ${val(l.antibiogramNotes)}
+    `;
+  }
+
+  let throatText = '';
+  const isThroat =
+    sample.type === 'Gorge (Rhinopharyngé)' ||
+    Boolean(sample.type && /gorge|rhinopharyng/i.test(sample.type));
+  if (isThroat && sample.rhinopharyngeExam) {
+    const t = sample.rhinopharyngeExam;
+    const val = (v?: string) => (v && v.trim() ? v.trim() : 'Non renseigné');
+    throatText = `
+    FICHE DE PAILLASSE GORGE (PRÉLÈVEMENT RHINOPHARYNGÉ) :
+    - Nature du prélèvement : ${val(t.nature)}
+    - État frais :
+      * Hématies : ${val(t.redBloodCells)}
+      * Leucocytes : ${val(t.leukocytes)}
+      * Cellules épithéliales : ${val(t.epithelialCells)}
+    - Coloration de Gram directe :
+      * Aspect du frottis : ${val(t.gramAspect)}
+      * Germes observés : ${val(t.gramGerms)}
+    - Sérogroupage, Conclusion & Antibiogramme :
+      * Sérogroupage de Lancefield : ${val(t.lancefield)}
+      * Conclusion saisie : ${val(t.conclusion)}
+      * Remarques / Germe isolé / Antibiogramme : ${val(t.antibiogramNotes)}
+    `;
+  }
+
   const systemInstruction = `
     You are an expert Clinical Microbiologist assisting a lab technician.
     
@@ -361,6 +480,26 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
        - Correlate macroscopic findings (color, consistency, presence of mucus, adult parasites), direct microscopy (RBCs, leukocytes, yeasts, Charcot-Leyden crystals, fresh motile forms), concentrations performed (Sédimentation, MIF, Bailenger, Scotch test), and pre-analytical context (recent travel, immunosuppression, delay < 3 h, antiparasitic treatment).
        - Highlight Entamoeba histolytica differentiation from non-pathogenic E. dispar when cysts/vegetative forms are reported, remind about intermittent shedding (repeat on 3 stool samples at J+2/J+3 when negative in a symptomatic context), and discuss targeted antiparasitic management considerations and hygiene/control measures (FT = 15 j).
 
+    4d. For Pus & Liquides de Ponction (Pus superficiel, Pus profond, LCR, pleural, ascite, articulaire, péricardique):
+       - Use the recorded "Nature du prélèvement" field to classify whether the specimen is superficial pus, deep pus/implant, or a normally sterile body fluid (LCR, pleural, ascitic, synovial, pericardial).
+       - Correlate fresh exam (leukocytes, PNN vs lymphocytes ratio, RBCs, yeasts, mycelial filaments, other elements), direct Gram stain (inflammatory pattern, observed flora/morphology), and per-medium culture/Gram/biochemical results.
+       - For sterile body fluids (especially LCR), treat any isolated germ as potentially significant and flag diagnostic urgency when PNN predominate (S. pneumoniae, N. meningitidis, H. influenzae, L. monocytogenes).
+       - If inflammatory smear with no visible germs ("absence de germes visibles") or sterile culture, discuss "infection décapitée" (prior antibiotics), anaerobes, or fastidious pathogens (e.g. mycobacteria when lymphocytes predominate).
+       - Distinguish true pathogen vs cutaneous flora contamination according to superficial vs deep/sterile sampling and monomicrobial vs polymicrobial growth; flag S. aureus (screen MRSA / Cefoxitine), P. aeruginosa (MDR), and Candida/fungi (Sabouraud + Blastèse / Chromogène).
+
+    4e. For Blood Culture (Hémoculture — Aérobie–Anaérobie):
+       - Correlate macroscopic bottle signs (aspect, turbidity, hemolysis, coagulum), fresh direct exam (leukocytes, germs, other elements), direct Gram stain (smear aspect, observed germs), and per-medium subculture/biochemical results.
+       - Treat any true bacteremia/fungemia as a clinical emergency (recommend prompt clinician notification and repeating paired blood cultures when cutaneous commensals like CoNS are isolated to distinguish contamination vs true infection, especially with indwelling catheters).
+       - If negative after 7 days of incubation, note correlation with prior antibiotic therapy, fastidious/intracellular agents, or endocarditis when clinically suspected.
+
+    4f. For CSF / LCR (Liquide Céphalo-Rachidien):
+       - Treat as a medical EMERGENCY. Correlate macroscopic aspect (clear / eau de roche vs louche / trouble), cytology (leukocytes /mm³, PNN vs lymphocytes vs monocytes %, RBCs /mm³), biochemistry (glucose g/L, proteins g/L, chloride mmol/L), direct Gram stain (smear aspect, observed germs), and per-medium culture/biochemical results.
+       - Classify meningitis profile: purulent bacterial (PNN predominance, hypoglycorachie, hyperprotéinorachie — suspect S. pneumoniae, N. meningitidis, H. influenzae, L. monocytogenes, GBS/E. coli K1), viral/lymphocytic (normoglycorachie, moderate hyperprotéinorachie), or tuberculous/fungal (lymphocytic + hypoglycorachie + hypochlorurorachie). Mention urgent notification and C3G/vancomycin/amoxicillin empirical considerations as appropriate.
+
+    4g. For Throat / Rhinopharyngé (Gorge):
+       - Correlate anatomical site (bouche, face interne des joues, gorge, langue, nez), fresh exam (RBCs, leukocytes, epithelial cells), direct Gram (inflammatory pattern, Gram+ cocci in chains), Lancefield serogrouping (Group A = S. pyogenes, Group B/C/G), and culture results.
+       - Distinguish true β-hemolytic streptococcal pharyngitis (especially Group A requiring prompt antibiotic treatment to prevent post-streptococcal complications) from normal commensal oropharyngeal flora; note Sabouraud / Candida when oral mucosa/tongue candidiasis is suspected.
+
     5. ANTIBIOGRAM & RESISTANCE RESEARCH (CRITICAL):
        - For Staphylococcus: Suggest testing Cefoxitin (screen for MRSA).
        - For Enterobacteriaceae: Suggest looking for ESBL (Synergy Augmentin+C3G).
@@ -390,6 +529,10 @@ function formatSamplePrompt(sample: SampleData, query?: string) {
     ${ecbuText}
     ${coproText}
     ${kopText}
+    ${pusText}
+    ${hemocultureText}
+    ${lcrText}
+    ${throatText}
     
     Milieux de culture observés (avec Gram et tests biochimiques propres à chaque milieu) :
     ${plateText}

@@ -1,4 +1,4 @@
-import { SampleType, GramStatus, TestType, TestResultValue, Quantity, VaginalExam, ECBUExam, CoproExam, KopExam } from './types';
+import { SampleType, GramStatus, TestType, TestResultValue, Quantity, VaginalExam, ECBUExam, CoproExam, KopExam, PusExam, HemocultureExam, LcrExam, RhinopharyngeExam } from './types';
 
 export const MEDIA_TYPES = [
   'Blood Agar',
@@ -193,6 +193,69 @@ export const DEFAULT_KOP_EXAM: KopExam = {
   remarks: '',
 };
 
+export const DEFAULT_PUS_EXAM: PusExam = {
+  nature: '',
+  leukocytes: '',
+  neutrophilsPct: '',
+  lymphocytesPct: '',
+  redBloodCells: '',
+  yeasts: '',
+  mycelialFilaments: '',
+  otherElements: '',
+  gramEcb20: '',
+  gramEcb120: '',
+  identifiedGerm: '',
+  conclusion: '',
+  ecb200: '',
+  antibiogramNotes: '',
+};
+
+export const DEFAULT_HEMOCULTURE_EXAM: HemocultureExam = {
+  aspect: '',
+  turbidity: '',
+  hemolysis: '',
+  coagulum: '',
+  leukocytes: '',
+  germs: '',
+  otherElements: '',
+  gramHemoc140: '',
+  gramHemoc150: '',
+  result: '',
+  hemoc170: '',
+  conclusion: '',
+  antibiogramNotes: '',
+};
+
+export const DEFAULT_LCR_EXAM: LcrExam = {
+  aspect: '',
+  leukocytes: '',
+  neutrophilsPct: '',
+  lymphocytesPct: '',
+  monocytesPct: '',
+  redBloodCells: '',
+  glucose: '',
+  glucoseInterpretation: '',
+  proteins: '',
+  chloride: '',
+  gramAspect: '',
+  gramLcr170: '',
+  result: '',
+  conclusion: '',
+  antibiogramNotes: '',
+};
+
+export const DEFAULT_RHINOPHARYNGE_EXAM: RhinopharyngeExam = {
+  nature: '',
+  redBloodCells: '',
+  leukocytes: '',
+  epithelialCells: '',
+  gramAspect: '',
+  gramGerms: '',
+  lancefield: '',
+  conclusion: '',
+  antibiogramNotes: '',
+};
+
 export const INITIAL_TESTS_GNB = [
   TestType.OXIDASE
 ];
@@ -247,10 +310,10 @@ export const TEST_OPTIONS = {
 export const EXPECTED_BACTERIA: Record<SampleType, string[]> = {
   [SampleType.ECBU]: ['Escherichia coli', 'Enterococcus sp.', 'Proteus mirabilis', 'Klebsiella pneumoniae', 'Staphylococcus saprophyticus'],
   [SampleType.VAGINAL]: ['Lactobacillus sp. (Flore normale)', 'Gardnerella vaginalis', 'Candida albicans', 'Streptococcus agalactiae (GBS)', 'Trichomonas vaginalis'],
-  [SampleType.PUS_DEEP]: ['Staphylococcus aureus', 'Bacteroides fragilis', 'Escherichia coli', 'Streptococcus pyogenes'],
-  [SampleType.PUS_SUPERFICIAL]: ['Staphylococcus aureus', 'Streptococcus pyogenes', 'Pseudomonas aeruginosa', 'Enterobacteriaceae'],
+  [SampleType.PUS_FLUID]: ['Staphylococcus aureus', 'Streptococcus pyogenes', 'Pseudomonas aeruginosa', 'Escherichia coli', 'Bacteroides fragilis', 'Streptococcus pneumoniae', 'Neisseria meningitidis', 'Haemophilus influenzae'],
   [SampleType.BLOOD]: ['Staphylococcus aureus', 'Escherichia coli', 'Staphylococcus à coagulase négative', 'Klebsiella sp.', 'Candida sp.'],
-  [SampleType.FLUID]: ['Streptococcus pneumoniae', 'Neisseria meningitidis', 'Haemophilus influenzae', 'Staphylococcus aureus'],
+  [SampleType.LCR]: ['Streptococcus pneumoniae', 'Neisseria meningitidis', 'Haemophilus influenzae', 'Listeria monocytogenes', 'Streptococcus agalactiae (GBS)', 'Escherichia coli K1'],
+  [SampleType.THROAT]: ['Streptococcus pyogenes (SGA)', 'Streptococcus Groupe C/G', 'Haemophilus influenzae', 'Staphylococcus aureus', 'Candida albicans', 'Flore oropharyngée commensale'],
   [SampleType.STOOL]: ['Salmonella sp.', 'Shigella sp.', 'Campylobacter sp.', 'Yersinia enterocolitica', 'Escherichia coli (EHEC/ETEC)'],
   [SampleType.KOP]: ['Entamoeba histolytica', 'Giardia intestinalis', 'Trichomonas intestinalis', 'Ascaris lumbricoides', 'Enterobius vermicularis', 'Strongyloides stercoralis', 'Taenia sp.'],
   [SampleType.OTHER]: ['Dépend du site de prélèvement']

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Sample, GramStatus, SampleType } from '../types';
-import { FlaskConical, Droplet, Activity, Bug, Syringe, Trash2, User } from 'lucide-react';
+import { FlaskConical, Droplet, Activity, Bug, Syringe, Trash2, User, Brain, Wind } from 'lucide-react';
 
 interface SampleCardProps {
   sample: Sample;
@@ -13,11 +13,10 @@ const SampleCard: React.FC<SampleCardProps> = ({ sample, onClick, isActive }) =>
     switch (sample.type) {
       case SampleType.ECBU: return <FlaskConical className="w-5 h-5 text-yellow-500" />;
       case SampleType.BLOOD: return <Droplet className="w-5 h-5 text-red-500" />;
+      case SampleType.LCR: return <Brain className="w-5 h-5 text-indigo-600" />;
+      case SampleType.THROAT: return <Wind className="w-5 h-5 text-violet-600" />;
       case SampleType.VAGINAL: return <User className="w-5 h-5 text-pink-500" />;
-      case SampleType.PUS_DEEP: 
-      case SampleType.PUS_SUPERFICIAL:
-        return <Bug className="w-5 h-5 text-green-600" />;
-      case SampleType.FLUID: return <Syringe className="w-5 h-5 text-blue-500" />;
+      case SampleType.PUS_FLUID: return <Syringe className="w-5 h-5 text-sky-600" />;
       case SampleType.STOOL: return <Trash2 className="w-5 h-5 text-amber-700" />;
       case SampleType.KOP: return <Bug className="w-5 h-5 text-emerald-600" />;
       default: return <Activity className="w-5 h-5 text-teal-500" />;

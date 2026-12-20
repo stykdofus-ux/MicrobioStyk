@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ECBUExam } from '../types';
-import { Droplets, ChevronDown, ChevronUp, AlertTriangle, FileText, FlaskConical, Eye, Microscope, Sparkles } from 'lucide-react';
+import { Droplets, ChevronDown, ChevronUp, AlertTriangle, FlaskConical, Eye, Microscope, Sparkles } from 'lucide-react';
 
 interface EcbuExamPanelProps {
   ecbuExam: ECBUExam;
@@ -103,15 +103,6 @@ const EcbuExamPanel: React.FC<EcbuExamPanelProps> = ({ ecbuExam, onChange }) => 
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <a
-            href="/assets/aistudio/Fiche_Paillasse_ECBU_674a572d.pdf"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white text-yellow-800 border border-yellow-300 hover:bg-yellow-100 transition-colors"
-            title="Ouvrir la fiche de paillasse PDF d'origine"
-          >
-            <FileText className="w-3.5 h-3.5" /> Fiche PDF
-          </a>
           <button
             type="button"
             onClick={() => setShowMoreSections(prev => !prev)}

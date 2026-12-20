@@ -1,12 +1,16 @@
 import React, { useState, useMemo } from 'react';
-import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam, CoproExam, KopExam, SensitivityStatus, MycoplasmaAntibiogram } from '../types';
-import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIONS, FLORA_TYPE_OPTIONS, DEFAULT_VAGINAL_EXAM, DEFAULT_ECBU_EXAM, DEFAULT_COPRO_EXAM, DEFAULT_KOP_EXAM, EXPECTED_BACTERIA, PV_CONCLUSION_PRESETS } from '../constants';
+import { Sample, GramStatus, TestType, TestResultValue, PlateObservation, TestEntry, SampleType, VaginalExam, ECBUExam, CoproExam, KopExam, PusExam, HemocultureExam, LcrExam, RhinopharyngeExam, SensitivityStatus, MycoplasmaAntibiogram } from '../types';
+import { MEDIA_TYPES, TEST_OPTIONS, MINI_GALLERIE, SMELL_OPTIONS, QUANTITY_OPTIONS, FLORA_TYPE_OPTIONS, DEFAULT_VAGINAL_EXAM, DEFAULT_ECBU_EXAM, DEFAULT_COPRO_EXAM, DEFAULT_KOP_EXAM, DEFAULT_PUS_EXAM, DEFAULT_HEMOCULTURE_EXAM, DEFAULT_LCR_EXAM, DEFAULT_RHINOPHARYNGE_EXAM, EXPECTED_BACTERIA, PV_CONCLUSION_PRESETS } from '../constants';
 import { analyzeBacteriologyCase, AVAILABLE_MODELS } from '../services/geminiService';
 import { evaluateVaginalFlora, MYCOPLASMA_ANTIBIOTICS, DEFAULT_MYCOPLASMA_ANTIBIOGRAM } from '../utils/vaginalFlora';
 import IclearMycoplasmaKit from './IclearMycoplasmaKit';
 import EcbuExamPanel, { EcbuConclusionSection } from './EcbuExamPanel';
 import CoproExamPanel, { CoproConclusionSection } from './CoproExamPanel';
 import KopExamPanel, { KopConclusionSection } from './KopExamPanel';
+import PusExamPanel, { PusConclusionSection } from './PusExamPanel';
+import HemocultureExamPanel, { HemocultureConclusionSection } from './HemocultureExamPanel';
+import LcrExamPanel, { LcrConclusionSection } from './LcrExamPanel';
+import RhinopharyngeExamPanel, { RhinopharyngeConclusionSection } from './RhinopharyngeExamPanel';
 import PlateBiochemBench from './PlateBiochemBench';
 import InterpretationGuide from './InterpretationGuide';
 import AnalysisMarkdownView from './AnalysisMarkdownView';
@@ -70,6 +74,18 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
        if (activeTab === 'biochem') {
          setActiveTab('plates');
        }
+     }
+     if (newType === SampleType.PUS_FLUID && !updated.pusExam) {
+       updated.pusExam = { ...DEFAULT_PUS_EXAM };
+     }
+     if (newType === SampleType.BLOOD && !updated.hemocultureExam) {
+       updated.hemocultureExam = { ...DEFAULT_HEMOCULTURE_EXAM };
+     }
+     if (newType === SampleType.LCR && !updated.lcrExam) {
+       updated.lcrExam = { ...DEFAULT_LCR_EXAM };
+     }
+     if (newType === SampleType.THROAT && !updated.rhinopharyngeExam) {
+       updated.rhinopharyngeExam = { ...DEFAULT_RHINOPHARYNGE_EXAM };
      }
      onUpdateSample(updated);
   };
@@ -149,6 +165,50 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
       ...sample,
       kopExam: {
         ...sample.kopExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updatePusExam = (field: keyof PusExam, value: string) => {
+    if (!sample.pusExam) return;
+    onUpdateSample({
+      ...sample,
+      pusExam: {
+        ...sample.pusExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updateHemocultureExam = (field: keyof HemocultureExam, value: string) => {
+    if (!sample.hemocultureExam) return;
+    onUpdateSample({
+      ...sample,
+      hemocultureExam: {
+        ...sample.hemocultureExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updateLcrExam = (field: keyof LcrExam, value: string) => {
+    if (!sample.lcrExam) return;
+    onUpdateSample({
+      ...sample,
+      lcrExam: {
+        ...sample.lcrExam,
+        [field]: value
+      }
+    });
+  };
+
+  const updateRhinopharyngeExam = (field: keyof RhinopharyngeExam, value: string) => {
+    if (!sample.rhinopharyngeExam) return;
+    onUpdateSample({
+      ...sample,
+      rhinopharyngeExam: {
+        ...sample.rhinopharyngeExam,
         [field]: value
       }
     });
@@ -642,6 +702,38 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
               />
             )}
 
+            {/* PUS & LIQUIDES DE PONCTION SPECIFIC EXAM */}
+            {sample.type === SampleType.PUS_FLUID && sample.pusExam && (
+              <PusExamPanel
+                pusExam={sample.pusExam}
+                onChange={updatePusExam}
+              />
+            )}
+
+            {/* HÉMOCULTURE SPECIFIC EXAM */}
+            {sample.type === SampleType.BLOOD && sample.hemocultureExam && (
+              <HemocultureExamPanel
+                hemocultureExam={sample.hemocultureExam}
+                onChange={updateHemocultureExam}
+              />
+            )}
+
+            {/* LCR SPECIFIC EXAM */}
+            {sample.type === SampleType.LCR && sample.lcrExam && (
+              <LcrExamPanel
+                lcrExam={sample.lcrExam}
+                onChange={updateLcrExam}
+              />
+            )}
+
+            {/* GORGE (RHINOPHARYNGÉ) SPECIFIC EXAM */}
+            {sample.type === SampleType.THROAT && sample.rhinopharyngeExam && (
+              <RhinopharyngeExamPanel
+                rhinopharyngeExam={sample.rhinopharyngeExam}
+                onChange={updateRhinopharyngeExam}
+              />
+            )}
+
             {/* KOP / EPS SPECIFIC EXAM */}
             {sample.type === SampleType.KOP && sample.kopExam && (
               <KopExamPanel
@@ -946,37 +1038,6 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
                   )}
                 </div>
 
-              </div>
-            )}
-
-            {/* Fallback global Gram only when no culture medium has been added yet (not applicable to KOP) */}
-            {sample.type !== SampleType.KOP && sample.plates.length === 0 && (
-              <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="font-semibold text-slate-800 flex items-center gap-2">
-                    <div className="w-6 h-6 rounded bg-purple-100 text-purple-600 flex items-center justify-center font-bold text-xs">G</div>
-                    Statut Coloration de Gram (Global — aucun milieu ajouté)
-                  </h3>
-                  <span className="text-[11px] text-slate-500 italic">
-                    Ajoutez un milieu ci-dessous pour attribuer un Gram par boîte.
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {Object.values(GramStatus).map((status) => (
-                    <button
-                      key={status}
-                      type="button"
-                      onClick={() => updateGram(status as GramStatus)}
-                      className={`px-3 py-2 text-sm rounded-lg border transition-all text-left cursor-pointer ${
-                        sample.gramStatus === status 
-                          ? 'bg-purple-50 border-purple-500 text-purple-700 ring-1 ring-purple-500' 
-                          : 'bg-white border-slate-200 text-slate-600 hover:border-purple-300'
-                      }`}
-                    >
-                      {status}
-                    </button>
-                  ))}
-                </div>
               </div>
             )}
 
@@ -1518,6 +1579,34 @@ const WorkBench: React.FC<WorkBenchProps> = ({ sample, onUpdateSample, onPatchSa
               <KopConclusionSection
                 kopExam={sample.kopExam}
                 onChange={updateKopExam}
+              />
+            )}
+
+            {sample.type === SampleType.PUS_FLUID && sample.pusExam && (
+              <PusConclusionSection
+                pusExam={sample.pusExam}
+                onChange={updatePusExam}
+              />
+            )}
+
+            {sample.type === SampleType.BLOOD && sample.hemocultureExam && (
+              <HemocultureConclusionSection
+                hemocultureExam={sample.hemocultureExam}
+                onChange={updateHemocultureExam}
+              />
+            )}
+
+            {sample.type === SampleType.LCR && sample.lcrExam && (
+              <LcrConclusionSection
+                lcrExam={sample.lcrExam}
+                onChange={updateLcrExam}
+              />
+            )}
+
+            {sample.type === SampleType.THROAT && sample.rhinopharyngeExam && (
+              <RhinopharyngeConclusionSection
+                rhinopharyngeExam={sample.rhinopharyngeExam}
+                onChange={updateRhinopharyngeExam}
               />
             )}
 

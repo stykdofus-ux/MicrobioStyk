@@ -392,9 +392,42 @@ const InterpretationGuide: React.FC<InterpretationGuideProps> = ({ type }) => {
         </div>
       );
       case SampleType.BLOOD: return renderBlood();
-      case SampleType.FLUID: return renderFluid();
-      case SampleType.PUS_SUPERFICIAL: return renderPus('superficial');
-      case SampleType.PUS_DEEP: return renderPus('deep');
+      case SampleType.LCR: return renderFluid();
+      case SampleType.THROAT: return (
+        <div className="space-y-4">
+          <div className="bg-violet-50 border-l-4 border-violet-500 p-4 rounded-r-lg">
+            <h4 className="font-bold text-violet-900 mb-1">Gorge / Prélèvement Rhinopharyngé</h4>
+            <p className="text-xs text-violet-800">
+              Rechercher en priorité les colonies <strong>β-hémolytiques</strong> sur gélose au sang (<em>Streptococcus pyogenes</em> / groupe A, puis C/G) et réaliser le <strong>sérogroupage de Lancefield</strong>.
+            </p>
+          </div>
+          <div className="bg-white p-4 rounded-xl border border-slate-200 text-xs space-y-1.5 text-slate-700">
+            <h5 className="font-bold text-violet-800 uppercase tracking-wider text-[11px]">Repères clés</h5>
+            <ul className="list-disc pl-4 space-y-1">
+              <li><strong><em>S. pyogenes</em> (SGA)</strong> : Bacitracine (S), PYR (+), Lancefield Groupe A.</li>
+              <li><strong>Flore commensale normale</strong> : streptocoques α/γ, <em>Neisseria</em> saprophytes, corynébactéries (ne pas rendre comme pathogènes).</li>
+              <li><strong>Candidose buccale</strong> : rechercher levures sur milieu Sabouraud si contexte évocateur.</li>
+            </ul>
+          </div>
+        </div>
+      );
+      case SampleType.PUS_FLUID:
+        return (
+          <div className="space-y-6">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-sky-800 mb-2">Pus Superficiel</h3>
+              {renderPus('superficial')}
+            </div>
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-800 mb-2">Pus Profond &amp; Matériel</h3>
+              {renderPus('deep')}
+            </div>
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-blue-800 mb-2">Liquides de Ponction (LCR, Pleural, Ascite…)</h3>
+              {renderFluid()}
+            </div>
+          </div>
+        );
       default: return <div className="text-slate-400 italic">Guide de prélèvement non disponible pour ce type.</div>;
     }
   };
